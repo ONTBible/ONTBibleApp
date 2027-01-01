@@ -9,10 +9,8 @@ import XCTest
 /// actif du nouveau groupe, l'intitulé d'une carte changerait. Ce que la
 /// Bible montre se lit sur le film.
 final class GroupReadingSyncTests: XCTestCase {
-    func testSwitchingGroupsMovesTheReadingWithoutRewritingTabs() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+    func testSwitchingGroupsMovesTheReadingWithoutRewritingTabs() throws {
+        let app = try XCUIApplication.ontRecentsWithTwoGroups()
         XCTAssertTrue(app.buttons["options-menu"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let cards = app.buttons.matching(identifier: "tab-card")

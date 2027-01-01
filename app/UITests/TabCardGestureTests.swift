@@ -4,8 +4,8 @@ import XCTest
 /// dans une vue UIKit pour son menu et son glisser ; ces épreuves gardent ce
 /// qu'elle faisait déjà : se fermer d'un balayage, se choisir d'un toucher.
 final class TabCardGestureTests: XCTestCase {
-    private func openRecents() -> XCUIApplication {
-        let app = XCUIApplication.ontRecentsWithTabs()
+    private func openRecents() throws -> XCUIApplication {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         return app
@@ -13,8 +13,8 @@ final class TabCardGestureTests: XCTestCase {
 
     /// En sélection, toucher une carte la choisit : la pastille du compte
     /// apparaît sur le titre.
-    func testTappingACardInSelectionSelectsIt() {
-        let app = openRecents()
+    func testTappingACardInSelectionSelectsIt() throws {
+        let app = try openRecents()
         app.buttons["options-menu"].tap()
         let entry = app.buttons["Sélectionner des onglets"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des onglets » n'est pas dans le menu")
@@ -28,14 +28,14 @@ final class TabCardGestureTests: XCTestCase {
 
     /// Un balayage franc vers la gauche ferme la carte : il en reste une de
     /// moins — la carte « + » remonte sur la première rangée.
-    func testSwipingACardClosesIt() {
-        let app = openRecents()
+    func testSwipingACardClosesIt() throws {
+        let app = try openRecents()
         let window = app.windows.firstMatch
         let cards = app.buttons.matching(identifier: "tab-card")
         let before = cards.count
         XCTAssertGreaterThan(before, 0, "aucune carte à fermer")
-        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.24))
-        let end = window.coordinate(withNormalizedOffset: CGVector(dx: -0.6, dy: 0.24))
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.34))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: -0.6, dy: 0.34))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
         sleep(2)
         XCTAssertEqual(cards.count, before - 1, "le balayage n'a pas fermé la carte")

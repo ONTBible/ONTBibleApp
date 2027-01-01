@@ -20,72 +20,65 @@ extension XCUIApplication {
 
     /// **Récents with cards in it, on any simulator, even a fresh one.**
     ///
-    /// The card tests used to assume tabs were already open: on a fresh
-    /// simulator they failed with « aucune carte à fermer » before touching
-    /// anything, so they guarded nothing (24 December 2026).
-    ///
-    /// Each card is opened the way a reader does it, by touch alone: the « + »
-    /// card, which arms `Router.opensInNewTab`, then a book, a chapter, and
-    /// « Tout le chapitre ».
-    /// Two shortcuts failed first, and both for a reason worth knowing:
-    ///
-    /// - `simctl openurl` asks « Open in ONT Bible? » through the springboard,
-    ///   an alert nobody answers;
-    /// - `XCUIApplication.open(_:)` **relaunches** the app: the armed flag is
-    ///   lost, the URL follows the current card, and three openings leave one
-    ///   card, rewritten three times.
+    /// The cards are written to a throwaway reader file before the launch.
+    /// They used to be opened by touch, one by one: whatever a test left
+    /// behind, the shelf shown or a card closed, broke the next ones before
+    /// they touched anything (1 January 2027).
     static func ontRecentsWithTabs(
         _ chapters: [(book: String, chapter: String)] = chaptersForTabs,
         arguments: [String] = []
-    ) -> XCUIApplication {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"] + arguments
-        app.launch()
-        // Cards survive from one test to the next on the same simulator: open
-        // only what is missing, or every test would add three more.
-        _ = app.buttons["tab-search-button"].waitForExistence(timeout: 20)
-        sleep(2)
-        let already = app.buttons.matching(identifier: "tab-card").count
-        app.openCards(Array(chapters.dropFirst(already)))
-        return app
+    ) throws -> XCUIApplication {
+        try ontRecents(groups: [("", chapters)], arguments: arguments)
     }
 
-    /// **Two groups, each with a card, the first one shown** — what
-    /// `testSelectionSurvivesSwitchingGroups` needs. The group is made as on
-    /// iPhone: hold the group bar, « Gérer les groupes », « Nouveau groupe
-    /// vide ». The labels are French, so French is imposed.
-    static func ontRecentsWithTwoGroups() -> XCUIApplication {
-        let app = ontRecentsWithTabs(arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
-        let bar = app.otherElements["group-switcher"]
-        guard bar.waitForExistence(timeout: 20) else {
-            XCTFail("la barre des groupes est introuvable")
-            return app
+    /// **Two groups, each with a card, the first one shown.**
+    static func ontRecentsWithTwoGroups() throws -> XCUIApplication {
+        try ontRecents(groups: [("", [chaptersForTabs[0]]), ("Second", [chaptersForTabs[1]])])
+    }
+
+    /// The first card of each group is the one being read. In French: the
+    /// labels the tests read are French.
+    static func ontRecents(
+        groups: [(name: String, chapters: [(book: String, chapter: String)])], arguments: [String] = []
+    ) throws -> XCUIApplication {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func write(_ content: [String: Any], _ name: String) throws {
+            try JSONSerialization.data(withJSONObject: content).write(to: directory.appending(path: name))
         }
-        bar.press(forDuration: 1.2)
-        guard tapWhenThere(app.buttons["Gérer les groupes"], in: app),
-              tapWhenThere(app.buttons["Nouveau groupe vide"], in: app)
-        else { return app }
-        let name = app.alerts.textFields.firstMatch
-        guard name.waitForExistence(timeout: 5) else {
-            XCTFail("l'alerte « Nouveau groupe » ne s'est pas ouverte")
-            return app
+        let written: [[String: Any]] = groups.map { group in
+            let tabs: [[String: Any]] = group.chapters.enumerated().map { rank, place in
+                [
+                    "id": UUID().uuidString, "bookId": place.book, "chapterId": place.chapter, "verse": 1,
+                    "openedAt": 800_000_000 - rank * 60, "isPinned": false,
+                ]
+            }
+            return [
+                "id": UUID().uuidString, "name": group.name, "createdAt": 800_000_000, "tabs": tabs,
+                "activeTabId": tabs[0]["id"]!,
+            ]
         }
-        name.typeText("Second")
-        app.alerts.buttons["Créer"].tap()
-        sleep(2)
-        // The new group opens empty: one card in it, then back to the first,
-        // with the gesture the test itself uses to go the other way.
-        app.openCards([chaptersForTabs[0]])
-        let centre = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let right = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-        centre.press(forDuration: 0.25, thenDragTo: right, withVelocity: 180, thenHoldForDuration: 0.4)
+        try write(["groups": written, "currentGroupId": written[0]["id"]!], "onglets.json")
+        try write(["highlights": [], "preferences": ["theme": "mystique"]], "lecteur.json")
+
+        let app = XCUIApplication.ont()
+        app.launchArguments +=
+            [
+                "-ongletInitial", "recents", "-lecteurJetable", directory.path(), "-recentsShelf", "corpus",
+                "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR",
+            ] + arguments
+        app.launch()
+        // The animated opening covers the screen first.
+        let isOpen = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isHittable == true"), object: app.recentsTab)
+        XCTAssertEqual(XCTWaiter.wait(for: [isOpen], timeout: 30), .completed, "l'app ne s'est pas ouverte")
         sleep(2)
         return app
     }
 
     /// Third in the bar: Bible, Ḥuqqot, Récents, Lexique. By position, since
     /// its name follows the language.
-    private var recentsTab: XCUIElement { tabBars.buttons.element(boundBy: 2) }
+    fileprivate var recentsTab: XCUIElement { tabBars.buttons.element(boundBy: 2) }
 
     /// Opens one card per chapter in the group shown, then comes back to
     /// Récents.
@@ -161,18 +154,14 @@ extension XCUIApplication {
     }
 }
 
-/// Guards the fixture itself: if it ever stops opening cards, every card test
-/// would fail for a reason that has nothing to do with what it checks.
+/// **Un onglet neuf, par le toucher** : la carte « + », le livre, le chapitre,
+/// « Tout le chapitre » — et la carte est dans Récents.
 final class RecentsWithTabsTests: XCTestCase {
-    func testOpensOneCardPerChapter() {
-        let app = XCUIApplication.ontRecentsWithTabs()
-        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "recents-apres-montage"
-        shot.lifetime = .keepAlways
-        add(shot)
+    func testTheNewTabCardOpensAnotherCard() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs([XCUIApplication.chaptersForTabs[0]])
         let cards = app.buttons.matching(identifier: "tab-card")
-        XCTAssertGreaterThanOrEqual(cards.count, XCUIApplication.chaptersForTabs.count,
-                                    "chaque chapitre ouvert devait laisser sa carte dans Récents")
+        XCTAssertEqual(cards.count, 1)
+        app.openCards([XCUIApplication.chaptersForTabs[2]])
+        XCTAssertEqual(cards.count, 2, "le chapitre ouvert devait laisser sa carte dans Récents")
     }
 }

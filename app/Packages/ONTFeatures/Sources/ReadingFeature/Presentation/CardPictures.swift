@@ -51,7 +51,7 @@
         func isCurrent(_ tab: UUID, subject: String) -> Bool { records[tab]?.subject == subject }
 
         /// Remet en mémoire les photos déjà prises de ces cartes, et oublie
-        /// celles des autres groupes.
+        /// celles des groupes éloignés.
         func load(_ tabs: [UUID]) async {
             faces = faces.filter { tabs.contains($0.key) }
             for tab in tabs where faces[tab] == nil {
