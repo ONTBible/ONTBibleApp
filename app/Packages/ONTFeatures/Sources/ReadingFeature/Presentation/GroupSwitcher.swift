@@ -235,7 +235,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// dessinait sur le `+` ou sur le `✓` (#1095).
     private func settle(on rank: Int) {
         gestureNumber += 1
-        pager.settle(on: rank, reduceMotion: reduceMotion)
+        pager.settle(on: rank)
         withAnimation(spring) {
             dragStart = nil
             overscroll = 0
@@ -263,7 +263,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
-            let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupWidth
+            let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupLens
             ZStack(alignment: .leading) {
                 labels(measured: true)
                     .offset(x: held)
@@ -368,16 +368,33 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .font(ONTUI.barreDeGroupes)
                 .foregroundStyle(labelStyle(isCurrent: pager.nearest == recents.tabs.groups.count, isInLens: !measured))
                 .frame(width: Self.newGroupWidth)
-                .opacity(min(1, pull * 3))
+                .offset(x: newGroupDistance - newGroupSlot)
+                .opacity(min(1, pager.pull * 3))
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, spacing.l)
     }
 
     private static var newGroupWidth: CGFloat { GroupSwitcherMetrics.newGroupWidth }
+    private static var newGroupLens: CGFloat { GroupSwitcherMetrics.newGroupLens }
 
-    /// Ce que la page découvre du groupe à venir.
-    private var pull: Double { max(0, pager.position - Double(recents.tabs.groups.count - 1)) }
+    /// Du milieu du dernier nom à la place du « + » dans la rangée.
+    private var newGroupSlot: CGFloat {
+        (layout.nameWidths.last ?? 0) / 2 + layout.gap + Self.newGroupWidth / 2
+    }
+
+    /// Ce que la rangée parcourt du dernier nom au « + ».
+    private var newGroupSpan: CGFloat { max(newGroupSlot, GroupSwitcherMetrics.newGroupSpan) }
+
+    /// **Le « + » se tient loin et traîne derrière le doigt**, à la moitié de
+    /// sa vitesse ; passé le cran, il rejoint sa place sous la lentille de
+    /// lui-même, et n'y suit plus le doigt que de quelques points (Safari,
+    /// 60 i/s, vidéo de Gloire du 1/01/27).
+    private var newGroupDistance: CGFloat {
+        let trailing = 2 + 0.5 * pager.pull
+        let underTheLens = 1 - 0.75 * (1 - pager.pull)
+        return newGroupSpan * (trailing + (underTheLens - trailing) * pager.attraction)
+    }
 
     /// **Un seul verre, de la pastille à la lentille.** Au repos, il est la
     /// pastille du groupe courant, transparente comme chez Safari ; sous le
@@ -395,11 +412,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         let glassWidth = restWidth + (lensWidth - restWidth) * inflation
         let glassHeight = (height - 7) * glassLift
         return ZStack {
-            Capsule()
-                .fill(.clear)
-                .frame(width: glassWidth, height: glassHeight)
+            Color.clear
+                .modifier(LensGlass(width: glassWidth, height: glassHeight))
                 .animation(lensResize, value: pager.nearest)
-                .modifier(GlassShape(shape: Capsule(), isInteractive: true))
                 .offset(x: rest)
             // La rangée, au même grossissement que celle de fond, nette par
             // dessus le verre et découpée à sa forme.
@@ -444,8 +459,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// Les milieux des noms, et du « + » qui les suit.
     private var stops: [CGFloat] {
         let layout = layout
-        let end = (layout.centers.last ?? 0) + (layout.nameWidths.last ?? 0) / 2
-        return layout.centers + [end + layout.gap + Self.newGroupWidth / 2]
+        return layout.centers + [(layout.centers.last ?? 0) + newGroupSpan]
     }
 
     /// Le point de la rangée qui répond à cette position de la page.
@@ -512,10 +526,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 let lastGroup = groupStops.last ?? 0
                 if canPullPastTheLast, wanted > lastGroup {
                     overscroll = 0
-                    // Quelques points séparent le « + » du dernier nom : suivi
-                    // à la lettre, un geste trop long d'un rien créerait.
-                    let pulled = lastGroup + (wanted - lastGroup) * Self.pullShare
-                    pager.move(to: position(ofRowPoint: min(pulled, stops.last ?? lastGroup)))
+                    pager.move(to: position(ofRowPoint: min(wanted, stops.last ?? lastGroup)))
                     return
                 }
                 let reached = min(max(wanted, groupStops.first ?? 0), lastGroup)
@@ -532,8 +543,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     let landing = nearestGroup(
                         to: dragStart - readingDirection * value.predictedEndTranslation.width / Self.lift)
                     pager.settle(
-                        on: landing, velocity: pageVelocity(ofRow: -readingDirection * value.velocity.width / Self.lift),
-                        reduceMotion: reduceMotion)
+                        on: landing, velocity: pageVelocity(ofRow: -readingDirection * value.velocity.width / Self.lift))
                 } else {
                     // Un toucher : le groupe touché, ou, si c'est déjà le
                     // courant, l'écran qui gère les groupes, comme Safari.
@@ -542,7 +552,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     // **En 0,32 s, sans dépassement** — mesuré chez Safari
                     // (1,20 → 1,52 s).
                     let isAlreadyThere = pager.landed == touched && pager.heading == touched
-                    pager.settle(on: touched, duration: 0.32, reduceMotion: reduceMotion)
+                    pager.settle(on: touched, duration: 0.32)
                     if isAlreadyThere { manageGroups() }
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
@@ -564,9 +574,6 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 close()
             }
     }
-
-    /// Ce que la page fait du chemin du doigt, après le dernier groupe.
-    private static var pullShare: CGFloat { GroupSwitcherMetrics.pullShare }
 
     /// Les milieux des noms, sans le « + » : l'élan ne s'y pose jamais.
     private var groupStops: [CGFloat] { layout.centers }
@@ -734,6 +741,25 @@ struct GroupRowLayout {
 
 /// Les mesures de la barre des groupes, hors du type générique : un type
 /// générique ne porte pas de constante statique stockée.
+/// Le verre de la lentille, **redessiné à chaque largeur du ressort** : posé
+/// sur un cadre que SwiftUI anime seul, il sautait à sa largeur finale pendant
+/// que la découpe du texte, elle, s'animait.
+private struct LensGlass: ViewModifier, @MainActor Animatable {
+    var width: CGFloat
+    var height: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(width, height) }
+        set { (width, height) = (newValue.first, newValue.second) }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: max(0, width), height: max(0, height))
+            .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+    }
+}
+
 enum GroupSwitcherMetrics {
     static let lift: CGFloat = 1.14
     static let minimumLensWidth: CGFloat = 112
@@ -741,5 +767,8 @@ enum GroupSwitcherMetrics {
     static let buttonDiameter: CGFloat = 49
     /// La place du « + » d'un groupe à venir.
     static let newGroupWidth: CGFloat = 20
-    static let pullShare: CGFloat = 0.5
+    /// La lentille garde l'ampleur d'un nom court autour du « + ».
+    static let newGroupLens: CGFloat = 56
+    /// 76 pt sous le doigt, rangée grossie comprise.
+    static let newGroupSpan: CGFloat = 67
 }
