@@ -8,10 +8,11 @@
     /// le 1/01/27 : même un toucher bref va jusqu'au bout de son mouvement,
     /// sans quoi on ne le voit pas.
     ///
-    /// Rien ne s'allume sous un doigt qui ne fait que passer : dans une liste,
-    /// le système attend de savoir si l'on défile avant de dire `isPressed`. Il
-    /// ne le dit pas du tout pour un toucher bref — celui-là se lit au doigt
-    /// qui se lève sans avoir bougé.
+    /// **Le mouvement part du contact, la lumière de la certitude.** Dans une
+    /// liste, le système attend un dixième de seconde avant de dire
+    /// `isPressed`, le temps de savoir si l'on défile : Gloire sentait cette
+    /// attente. On cède donc tout de suite, quitte à relâcher si le doigt se
+    /// met à glisser, et l'on n'éclaire que ce qui est vraiment pressé.
     struct ONTFluidPress<Label: View>: View {
         let label: Label
         let isPressed: Bool
@@ -21,6 +22,8 @@
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
         @State private var isSunk = false
+        @State private var isLit = false
+        @State private var isFingerDown = false
         @State private var pressedAt = Date.distantPast
         @State private var touchPoint: CGPoint?
         @State private var size = CGSize.zero
@@ -35,8 +38,15 @@
                 .overlay { glow.mask { label } }
                 .scaleEffect(isSunk && !reducesMotion ? pressedScale : 1)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-                .gesture(ONTTouchDown(in: .view, fingerMoved))
-                .onChange(of: isPressed) { _, pressed in pressed ? sink() : rise() }
+                .gesture(ONTTouchDown(in: .view, yieldsToScrolling: true, fingerMoved))
+                .onChange(of: isPressed) { _, pressed in
+                    if pressed {
+                        sink()
+                        isLit = true
+                    } else if !isFingerDown {
+                        rise()
+                    }
+                }
         }
 
         private var glow: some View {
@@ -44,7 +54,7 @@
             // (Gloire, 1/01/27). Et sur un fond clair, l'encre salit au lieu
             // d'éclairer.
             ONTTouchGlow(
-                isLit: isSunk, radius: min(max(size.width, size.height, 44), 120),
+                isLit: isLit, radius: min(max(size.width, size.height, 44), 120),
                 intensity: colorScheme == .dark ? 0.28 : 0.2)
                 .position(glowCenter)
         }
@@ -54,16 +64,24 @@
         }
 
         private func fingerMoved(isDown: Bool, to location: CGPoint) {
+            isFingerDown = isDown
+            guard isEnabled else { return }
             if isDown {
                 touchPoint = location
-            } else if isEnabled, !isSunk, let start = touchPoint, hypot(location.x - start.x, location.y - start.y) < 10 {
+                pressedAt = .now
                 sink()
+                if reducesMotion { isLit = true }
+            } else if let start = touchPoint,
+                hypot(location.x - start.x, location.y - start.y) <= ONTTouchDown.Observer.slop {
+                isLit = true
                 rise()
+            } else if !isPressed {
+                letGo()
             }
         }
 
         private func sink() {
-            pressedAt = .now
+            guard !isSunk else { return }
             withAnimation(.easeOut(duration: 0.1)) { isSunk = true }
         }
 
@@ -73,8 +91,15 @@
             Task { @MainActor in
                 if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
                 guard press == pressedAt else { return }
+                isLit = false
                 withAnimation(.spring(duration: 0.4, bounce: 0.5)) { isSunk = false }
             }
+        }
+
+        /// Il voulait défiler : on s'efface, sans rebond.
+        private func letGo() {
+            isLit = false
+            withAnimation(.easeOut(duration: 0.15)) { isSunk = false }
         }
     }
 
