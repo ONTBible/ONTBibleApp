@@ -1049,6 +1049,7 @@ public struct RecentsTab: View {
             Toggle("Dernière ouverture", systemImage: "clock", isOn: isArranged(by: .lastOpened))
             Toggle("Date d'ajout", systemImage: "calendar", isOn: isArranged(by: .dateAdded))
             Toggle("Ordre du canon", systemImage: "book", isOn: isArranged(by: .canon))
+            Toggle("Manuel", systemImage: "hand.draw", isOn: isArranged(by: .manual))
         } label: {
             Label("Trier par", systemImage: "arrow.up.arrow.down")
         }
@@ -1325,14 +1326,13 @@ public struct RecentsTab: View {
             })
     }
 
-    /// La coche dit le tri que le groupe garde. La retoucher l'enlève, et les
-    /// cartes restent où elles sont.
+    /// La coche dit le tri que le groupe garde ; en choisir un autre la déplace.
     private func isArranged(by order: ReadingTabOrder) -> Binding<Bool> {
         Binding {
             recents.current.order == order
-        } set: { isOn in
+        } set: { _ in
             ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) {
-                recents.arrange(by: isOn ? order : nil)
+                recents.arrange(by: order)
             }
         }
     }

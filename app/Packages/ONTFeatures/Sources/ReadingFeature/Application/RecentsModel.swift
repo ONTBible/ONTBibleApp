@@ -17,7 +17,9 @@ public final class RecentsModel {
 
     public init(store: any ReadingTabsRepository) {
         self.store = store
-        self.tabs = store.tabs
+        var tabs = store.tabs
+        tabs.keepSorted(bookRank: [:])
+        self.tabs = tabs
     }
 
     public var current: ReadingTabGroup { tabs.current }
@@ -93,7 +95,7 @@ public final class RecentsModel {
     public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
         change { $0.move(tabIds, toGroup: groupId) }
     }
-    public func arrange(by order: ReadingTabOrder?) {
+    public func arrange(by order: ReadingTabOrder) {
         change { $0.arrange(by: order, bookRank: bookRank) }
     }
 }
