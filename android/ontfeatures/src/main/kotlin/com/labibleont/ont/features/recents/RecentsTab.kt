@@ -73,7 +73,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -299,6 +298,15 @@ public class RecentsUi(
     /** La page « Nouveau groupe » est à l'écran et attend son nom (#1311). */
     public var creatingGroup: Boolean by mutableStateOf(false)
         internal set
+
+    /**
+     * Où l'on était dans chaque grille, par groupe et par côté : revenir à un
+     * groupe le rouvre à sa place, pour la séance (iOS #1323).
+     */
+    private val grids = HashMap<Pair<String, RecentsShelf>, GridMemory>()
+
+    internal fun gridMemory(groupId: String, shelf: RecentsShelf): GridMemory =
+        grids.getOrPut(groupId to shelf) { GridMemory() }
 
     /** L'image de la carte qu'on vient d'ouvrir, tant que sa page n'est pas posée. */
     public var cover: ArrivalCover? by mutableStateOf(null)
@@ -1102,17 +1110,18 @@ public fun RecentsTab(
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
         val repere = remember { RepereDePage() }
-        // Une grille par côté : changer de côté montre ses premières cartes.
-        val etatDeGrille = key(shelf) { rememberLazyGridState() }
+        val memory = ui.gridMemory(groupe.id, shelf)
+        val etatDeGrille = memory.state
         SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
         // **Un tri choisi, ou une carte passée en tête, se voit depuis le haut.**
         // La grille reste sinon accrochée à son ancienne première carte, et les
         // nouvelles sont au-dessus, hors champ.
         val firstId = grille.firstOrNull()?.id
-        var seen by remember(shelf) { mutableStateOf(groupe.order to firstId) }
         LaunchedEffect(shelf, groupe.order, firstId) {
-            val (seenOrder, seenFirstId) = seen
-            seen = groupe.order to firstId
+            // Ce qu'on avait vu survit à la page : une carte passée en tête
+            // pendant qu'on lisait se voit encore depuis le haut.
+            val (seenOrder, seenFirstId) = memory.seen ?: (groupe.order to firstId)
+            memory.seen = groupe.order to firstId
             val chosen = groupe.order != seenOrder
             val reopened = groupe.order == ReadingTabOrder.LAST_OPENED && firstId != seenFirstId
             // Pas pendant qu'on porte une carte : la grille partirait sous le doigt.
@@ -1123,7 +1132,10 @@ public fun RecentsTab(
         // La rangée des épinglés arrive au-dessus de la première carte : la
         // grille, accrochée à celle-ci, la laisserait hors champ.
         LaunchedEffect(shelf, epingles.isNotEmpty()) {
-            if (etatDeGrille.firstVisibleItemIndex <= 1 && glisser.tenue == null) etatDeGrille.scrollToItem(0)
+            // Seulement quand la rangée paraît ou part, pas à chaque retour.
+            val changed = memory.hadPinned != null && memory.hadPinned != epingles.isNotEmpty()
+            memory.hadPinned = epingles.isNotEmpty()
+            if (changed && etatDeGrille.firstVisibleItemIndex <= 1 && glisser.tenue == null) etatDeGrille.scrollToItem(0)
         }
         // Un ordre filtré ou en sélection ne se réarrange pas (iOS `canReorder`).
         val peutGlisser = estCourant && selection == null && !ui.searchingTabs && filtre.isBlank()
@@ -1608,6 +1620,13 @@ private class GlisserDeCarte {
 /** La page lâchée qui vole vers son rang ; `null` quand elle est posée ou tenue. */
 private class PageFlight {
     var target: Int? = null
+}
+
+/** La grille d'un groupe, et ce qu'on y avait vu. */
+internal class GridMemory {
+    val state = LazyGridState()
+    var seen: Pair<ReadingTabOrder, String?>? = null
+    var hadPinned: Boolean? = null
 }
 
 /** La page sous le doigt, de la page comme de la barre. */
