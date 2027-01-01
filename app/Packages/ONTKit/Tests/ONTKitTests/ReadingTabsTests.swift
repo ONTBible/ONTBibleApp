@@ -334,6 +334,20 @@ struct ReadingTabsTests {
         #expect(tabs.current.tabs.map(\.id) == [a, c])
     }
 
+    @Test("la ḥuqqah en lecture est la dernière ouverte ; la fermer désigne la précédente")
+    func theChuqqahInReadingIsTheLastOpened() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        #expect(tabs.current.chuqqahInReading == nil)
+        tabs.follow(chuqqah: "a", block: 1, now: t0)
+        tabs.follow(chuqqah: "b", block: 1, now: t0.addingTimeInterval(60))
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "b")
+        tabs.follow(chuqqah: "a", block: nil, now: t0.addingTimeInterval(120))
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "a")
+        tabs.close(try #require(tabs.current.chuqqahInReading).id)
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "b")
+        #expect(tabs.current.activeTab == nil)
+    }
+
     @Test("une ḥuqqah ne se duplique pas : elle a une seule carte par groupe")
     func aChuqqahIsNotDuplicated() throws {
         var tabs = ReadingTabs.initial(now: t0)

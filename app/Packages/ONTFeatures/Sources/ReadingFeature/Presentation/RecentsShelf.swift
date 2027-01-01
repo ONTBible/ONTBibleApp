@@ -17,4 +17,12 @@ enum RecentsShelf: String, CaseIterable {
     }
 
     func holds(_ tab: ReadingTab) -> Bool { RecentsShelf(of: tab) == self }
+
+    /// La carte que le liseré doré entoure.
+    func tabInReading(of group: ReadingTabGroup) -> ReadingTab? {
+        switch self {
+        case .corpus: group.activeTab
+        case .chuqqot: group.chuqqahInReading
+        }
+    }
 }

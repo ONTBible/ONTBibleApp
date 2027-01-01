@@ -14,6 +14,7 @@ final class RecentsShelfTests: XCTestCase {
         app.segmentedControls.buttons["Ḥuqqot"].tap()
         sleep(3)
         XCTAssertEqual(cards(app), 1)
+        XCTAssertEqual(app.buttons["tab-card"].firstMatch.value as? String, "En lecture")
         attach("ḥuqqot")
 
         app.buttons["options-menu"].tap()
