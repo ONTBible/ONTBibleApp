@@ -1642,3 +1642,14 @@ supprime. iOS range les deux du même côté ; Android, une action par sens.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS (#1320), affichage seulement.
+
+## 1er janvier 2027 — Android : un groupe naît en tirant après le dernier (#1311) *(local)*
+
+Sur la page comme sur la barre des groupes : la carte « Nouveau groupe » se
+découvre, le cran attire à 80 % et lâche sous 77 %, le nom s'écrit avant que
+rien ne soit créé.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1314) : aucune donnée ni texte neuf. Écarts voulus : pas de
+loupe sur la barre d'Android, et la carte reste sous la barre du haut.

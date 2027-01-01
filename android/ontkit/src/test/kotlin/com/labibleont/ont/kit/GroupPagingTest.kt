@@ -30,4 +30,34 @@ class GroupPagingTest {
         assertEquals(2, landing(2, 2f, velocity = 3f))
         assertEquals(0, landing(0, 0f, velocity = -3f))
     }
+
+    private fun pulled(position: Float, velocity: Float = 0f, attracted: Boolean = false) =
+        GroupPaging.landing(2, position, velocity, count = 3, isAttracted = attracted, canCreate = true)
+
+    @Test
+    fun `the new group catches at 80 percent and lets go below 77`() {
+        assertEquals(false, GroupPaging.isAttracted(0.79f, already = false))
+        assertEquals(true, GroupPaging.isAttracted(0.8f, already = false))
+        assertEquals(true, GroupPaging.isAttracted(0.78f, already = true))
+        assertEquals(false, GroupPaging.isAttracted(0.76f, already = true))
+    }
+
+    @Test
+    fun `released attracted, a group is born`() {
+        assertEquals(3, pulled(2.9f, attracted = true))
+        assertEquals(2, pulled(2.6f))
+    }
+
+    @Test
+    fun `only a frank throw reaches the notch`() {
+        assertEquals(3, pulled(2.4f, velocity = 2.5f))
+        assertEquals(2, pulled(2.2f, velocity = 5f))
+        assertEquals(2, pulled(2.4f, velocity = 1f))
+        assertEquals(2, pulled(2.9f, velocity = -1f, attracted = true))
+    }
+
+    @Test
+    fun `nothing is born when creation is not allowed`() {
+        assertEquals(2, GroupPaging.landing(2, 2.9f, 3f, count = 3))
+    }
 }
