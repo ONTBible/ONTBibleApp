@@ -212,7 +212,9 @@
     <string name="rename_group">Rename Tab Group</string>
     <string name="sort_by">Arrange Tabs By</string>
     <string name="canon_order">Canonical Order</string>
-    <string name="opening_order">Order Opened</string>
+    <string name="last_opened">Last Opened</string>
+    <string name="date_added">Date Added</string>
+    <string name="manual_order">Manual</string>
     <string name="done">Done</string>
     <string name="move">Move</string>
     <string name="selection_count">Selected: %1$d</string>

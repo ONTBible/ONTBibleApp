@@ -215,7 +215,9 @@
     <string name="rename_group">שינוי שם הקבוצה</string>
     <string name="sort_by">מיון לפי</string>
     <string name="canon_order">סדר הקאנון</string>
-    <string name="opening_order">סדר הפתיחה</string>
+    <string name="last_opened">נפתחו לאחרונה</string>
+    <string name="date_added">תאריך הוספה</string>
+    <string name="manual_order">ידני</string>
     <string name="done">סיום</string>
     <string name="move">העברה</string>
     <string name="selection_count">נבחרו: ⁨%1$d⁩</string>

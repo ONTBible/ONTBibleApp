@@ -43,7 +43,7 @@ class ReadingTabsTest {
         val (t1, a) = vide.open("x", "x-1", null, t0)
         val (t2, b) = t1.open("x", "x-2", null, t0)
         val (t3, c) = t2.open("x", "x-3", null, t0)
-        val t4 = t3.activate(b).close(b)
+        val t4 = t3.activate(b, 10).close(b)
         assertEquals(c, t4.current.activeTabId)
         val t5 = t4.close(c)
         assertEquals(a, t5.current.activeTabId)

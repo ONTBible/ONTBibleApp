@@ -210,7 +210,9 @@
     <string name="rename_group">タブグループ名を変更</string>
     <string name="sort_by">並べ替え</string>
     <string name="canon_order">正典順</string>
-    <string name="opening_order">開いた順</string>
+    <string name="last_opened">最後に開いた順</string>
+    <string name="date_added">追加日</string>
+    <string name="manual_order">手動</string>
     <string name="done">完了</string>
     <string name="move">移動</string>
     <string name="selection_count">選択中：%1$d</string>
