@@ -1609,3 +1609,16 @@ part de toute façon.
 ### Pourquoi cette entrée est locale
 
 Rattrapage de la règle d'iOS (#1272), affichage seulement.
+
+## 1er janvier 2027 — Android : glisser d'un groupe à l'autre, 1:1 sous le doigt (#1305) *(local)*
+
+La page suit le doigt, part au lancer, se rattrape en vol ; le groupe courant
+ne change qu'une fois la page posée, et le nom dans la barre suit la même
+position. Les photos des groupes voisins sont prises d'avance. Au premier
+groupe, le geste arrière ouvre toujours Qahal. En hébreu, fermer une carte et
+glisser se retournent. La création d'un groupe par ce geste vient après
+(#1311).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage du geste d'iOS (#1308), affichage seulement.
