@@ -334,6 +334,14 @@ struct ReadingTabsTests {
         #expect(tabs.current.tabs.map(\.id) == [a, c])
     }
 
+    @Test("une ḥuqqah ne se duplique pas : elle a une seule carte par groupe")
+    func aChuqqahIsNotDuplicated() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        tabs.follow(chuqqah: "x", block: 1, now: t0)
+        #expect(tabs.duplicate(try #require(tabs.current.tabs.first).id, now: t0) == nil)
+        #expect(tabs.current.tabs.count == 1)
+    }
+
     @Test("préparer une page sans la montrer ne fait pas avancer sa carte")
     func preparingAPageIsNotOpeningIt() {
         var (tabs, a, b, c) = threeInOrder()
