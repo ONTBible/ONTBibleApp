@@ -1690,6 +1690,10 @@
       "ios": "Personnes"
     },
     {
+      "name": "lexicon_figures",
+      "ios": "Figures"
+    },
+    {
       "name": "lexicon_places",
       "ios": "Lieux"
     },
@@ -1832,6 +1836,10 @@
     {
       "name": "nature_person",
       "ios": "Personne"
+    },
+    {
+      "name": "nature_figure",
+      "ios": "Figure"
     },
     {
       "name": "nature_place",

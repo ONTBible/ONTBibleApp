@@ -1529,3 +1529,13 @@ carte quand le chapitre arrive à l'écran, comme iOS.
 ### Pourquoi cette entrée est locale
 
 Correction d'un comportement, sur des fichiers qui restent sur l'appareil.
+
+## 1er janvier 2027 — Android : la nature « figure » et son filtre (#1279) *(local)*
+
+Comme iOS : `ShemNature.FIGURE` (« figure » dans les fiches), le libellé
+« Figure » sur la fiche et le filtre « Figures » après « Personnes ». Le filtre
+reste caché tant qu'aucune fiche ne porte la nature.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280).

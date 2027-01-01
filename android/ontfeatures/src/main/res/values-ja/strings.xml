@@ -329,6 +329,7 @@
     <string name="entry_not_on_device">この項目はまだ端末にありません。次の同期で届きます。</string>
     <string name="lexicon_divine_names">YHWHの名</string>
     <string name="lexicon_persons">人物</string>
+    <string name="lexicon_figures">登場人物</string>
     <string name="lexicon_places">地名</string>
     <string name="lexicon_peoples">民族</string>
     <string name="lexicon_messengers">使い</string>
@@ -369,6 +370,7 @@
     <string name="name_slavonic">教会スラヴ語表記の名</string>
     <string name="language_slavonic">教会スラヴ語</string>
     <string name="nature_person">人物</string>
+    <string name="nature_figure">登場人物</string>
     <string name="nature_place">地名</string>
     <string name="nature_people">民族</string>
     <string name="nature_messenger">使い</string>

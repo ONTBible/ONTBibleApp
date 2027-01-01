@@ -335,6 +335,7 @@
     <string name="entry_not_on_device">Esta ficha aún no está en el dispositivo. Llegará con la próxima sincronización.</string>
     <string name="lexicon_divine_names">Nombres de YHWH</string>
     <string name="lexicon_persons">Personas</string>
+    <string name="lexicon_figures">Figuras</string>
     <string name="lexicon_places">Lugares</string>
     <string name="lexicon_peoples">Pueblos</string>
     <string name="lexicon_messengers">Mensajeros</string>
@@ -377,6 +378,7 @@
     <string name="name_slavonic">Nombre en eslavo eclesiástico</string>
     <string name="language_slavonic">Eslavo eclesiástico</string>
     <string name="nature_person">Persona</string>
+    <string name="nature_figure">Figura</string>
     <string name="nature_place">Lugar</string>
     <string name="nature_people">Pueblo</string>
     <string name="nature_messenger">Mensajero</string>
