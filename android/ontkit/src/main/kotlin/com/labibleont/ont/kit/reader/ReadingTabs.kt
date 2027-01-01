@@ -66,8 +66,8 @@ public data class ReadingTabGroup(
     val activeTab: ReadingTab? get() = tabs.firstOrNull { it.id == activeTabId }
 
     /**
-     * La lecture appelle ceci à chaque verset : tant que la carte est déjà la
-     * dernière ouverte, rien ne change, donc rien ne s'enregistre.
+     * Tant que la carte est déjà la dernière ouverte, rien ne change, donc
+     * rien ne s'enregistre.
      */
     internal fun markOpened(tabId: String, now: Long): ReadingTabGroup {
         val opened = tabs.firstOrNull { it.id == tabId }?.lastOpenedAt ?: return this
@@ -109,18 +109,29 @@ public class ReadingTabs private constructor(
         return withCurrent { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) } to tab.id
     }
 
-    /** L'actif suit la lecture ; sans actif, la lecture en devient un. */
+    /** L'actif suit la lecture ; sans actif, la lecture en devient un. *
+     * Ce n'est pas une ouverture : la place s'écrit aussi au lancement, ou
+     * quand une page se prépare sans se montrer. Voir [enterActiveTab].
+     */
     public fun follow(bookId: String, chapterId: String, verse: Int?, now: Long, depth: Double? = null): ReadingTabs {
         val actif = current.activeTab ?: return open(bookId, chapterId, verse, now, depth).first
         return withCurrent { g ->
             g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse, depth = depth) else it })
-                .markOpened(actif.id, now)
         }
     }
 
-    public fun activate(tabId: String, now: Long): ReadingTabs =
+    public fun activate(tabId: String): ReadingTabs =
         if (current.tabs.none { it.id == tabId }) this
-        else withCurrent { it.copy(activeTabId = tabId).markOpened(tabId, now) }
+        else withCurrent { it.copy(activeTabId = tabId) }
+
+    /**
+     * Le lecteur entre dans la page de la carte active : elle est à l'écran.
+     * C'est la seule chose que « Dernière ouverture » retient (iOS #1281).
+     */
+    public fun enterActiveTab(now: Long): ReadingTabs {
+        val active = current.activeTab ?: return this
+        return withCurrent { it.markOpened(active.id, now) }
+    }
 
     public fun close(tabId: String): ReadingTabs {
         val g = current

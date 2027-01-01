@@ -14,7 +14,7 @@ class ReadingTabsRemovalTest {
     private fun threeTabs(): Pair<ReadingTabs, List<String>> {
         var tabs = ReadingTabs.initial(0)
         val ids = (1..3).map { n -> tabs.open("b", "b-$n", n, 0).let { (next, id) -> tabs = next; id } }
-        return tabs.activate(ids[1], 10) to ids
+        return tabs.activate(ids[1]) to ids
     }
 
     private fun removal(before: ReadingTabs, after: ReadingTabs) = ReadingTabsRemoval.between(before, after)!!
