@@ -12,20 +12,6 @@
     ///
     /// Le geste de la barre décide du moment : laissé au bouton, l'appui long
     /// retenait le toucher, et la pastille ne grossissait plus.
-    @MainActor enum LensTrace {
-        static func note(_ text: String) {
-            let url = URL.documentsDirectory.appending(path: "lens-trace.txt")
-            let line = "\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(text)\n"
-            if let handle = try? FileHandle(forWritingTo: url) {
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: Data(line.utf8))
-                try? handle.close()
-            } else {
-                try? Data(line.utf8).write(to: url)
-            }
-        }
-    }
-
     struct LensMenu: UIViewRepresentable {
         let presenter: Presenter
         let menu: @MainActor () -> UIMenu
@@ -58,7 +44,6 @@
             ) {
                 super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
                 isMenuShown = true
-                LensTrace.note("menu shown")
             }
 
             override func contextMenuInteraction(
@@ -67,7 +52,6 @@
             ) {
                 super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
                 isMenuShown = false
-                LensTrace.note("menu ends")
             }
         }
 
@@ -98,7 +82,6 @@
                 Task { @MainActor in
                     for _ in 0..<6 {
                         guard let button, !button.isMenuShown else { return }
-                        LensTrace.note("perform")
                         button.performPrimaryAction()
                         try? await Task.sleep(for: .milliseconds(90))
                     }
