@@ -37,7 +37,8 @@ final class SuiviDeLecture {
     /// Les versets présents à l'écran. Le plus petit est celui du haut.
     private var visibles: Set<Int> = []
     var page = VisiblePage()
-    /// La hauteur de chaque verset déjà monté.
+    /// La hauteur de chaque verset déjà monté — de chaque paragraphe, dans une
+    /// introduction.
     var verseHeights: [Int: CGFloat] = [:]
     /// Vrai dès que le doigt a touché la page.
     private var aDefile = false
