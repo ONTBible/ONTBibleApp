@@ -370,8 +370,8 @@
         }
       }
     },
-    "%lld onglets fermés": {
-      "comment": "Message bref avec « Annuler » (#1123). Plusieurs onglets de Récents viennent d'être fermés. Toujours deux ou plus.",
+    "%lld lectures retirées": {
+      "comment": "Message bref avec « Annuler » (#1123). Plusieurs lectures viennent d'être retirées. Toujours deux ou plus.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -380,13 +380,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Tab geschlossen"
+                  "value": "%lld Lektüre entfernt"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Tabs geschlossen"
+                  "value": "%lld Lektüren entfernt"
                 }
               }
             }
@@ -398,13 +398,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Tab Closed"
+                  "value": "%lld Reading Removed"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Tabs Closed"
+                  "value": "%lld Readings Removed"
                 }
               }
             }
@@ -416,13 +416,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pestaña cerrada"
+                  "value": "%lld lectura quitada"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pestañas cerradas"
+                  "value": "%lld lecturas quitadas"
                 }
               }
             }
@@ -434,13 +434,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld onglet fermé"
+                  "value": "%lld lecture retirée"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld onglets fermés"
+                  "value": "%lld lectures retirées"
                 }
               }
             }
@@ -452,19 +452,19 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "כרטיסייה אחת נסגרה"
+                  "value": "קריאה אחת הוסרה"
                 }
               },
               "two": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld כרטיסיות נסגרו"
+                  "value": "%lld קריאות הוסרו"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld כרטיסיות נסגרו"
+                  "value": "%lld קריאות הוסרו"
                 }
               }
             }
@@ -476,7 +476,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld個のタブを閉じました"
+                  "value": "%lld件を外しました"
                 }
               }
             }
@@ -488,7 +488,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "已关闭 %lld 个标签页"
+                  "value": "已移除%lld篇"
                 }
               }
             }
@@ -2453,42 +2453,42 @@
         }
       }
     },
-    "Aucun onglet": {
+    "Aucune lecture": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No Tabs"
+            "value": "No Readings"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Tabs"
+            "value": "Keine Lektüren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin pestañas"
+            "value": "Sin lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "אין כרטיסיות"
+            "value": "אין קריאות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブなし"
+            "value": "読みかけなし"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有标签页"
+            "value": "暂无在读"
           }
         }
       }
@@ -5588,19 +5588,19 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab duplizieren"
+            "value": "Duplizieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicate Tab"
+            "value": "Duplicate"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicar pestaña"
+            "value": "Duplicar"
           }
         },
         "he": {
@@ -5612,13 +5612,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブを複製"
+            "value": "複製"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复制标签页"
+            "value": "复制一份"
           }
         }
       }
@@ -5748,37 +5748,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move Tab to…"
+            "value": "Move to…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab bewegen nach …"
+            "value": "Bewegen nach …"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mover pestaña a…"
+            "value": "Mover a…"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "העברת הכרטיסייה אל…"
+            "value": "העברה אל…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブの移動先…"
+            "value": "移動先…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将标签页移到…"
+            "value": "移到…"
           }
         }
       }
@@ -5868,19 +5868,19 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab lösen"
+            "value": "Lösen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpin Tab"
+            "value": "Unpin"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desfijar pestaña"
+            "value": "Desfijar"
           }
         },
         "he": {
@@ -6225,122 +6225,122 @@
         }
       }
     },
-    "Fermer l'onglet": {
+    "Retirer la lecture": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close Tab"
+            "value": "Remove Reading"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab schließen"
+            "value": "Lektüre entfernen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar pestaña"
+            "value": "Quitar lectura"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "סגירת הכרטיסייה"
+            "value": "הסרת הקריאה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブを閉じる"
+            "value": "読みかけから外す"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭标签页"
+            "value": "移除此篇"
           }
         }
       }
     },
-    "Fermer les autres onglets": {
+    "Retirer les autres lectures": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Andere Tabs schließen"
+            "value": "Andere Lektüren entfernen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close Other Tabs"
+            "value": "Remove Other Readings"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar las demás pestañas"
+            "value": "Quitar las demás lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "סגירת שאר הכרטיסיות"
+            "value": "הסרת שאר הקריאות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ほかのタブを閉じる"
+            "value": "ほかをすべて外す"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭其他标签页"
+            "value": "移除其他篇目"
           }
         }
       }
     },
-    "Fermer tous les onglets": {
+    "Tout retirer": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close All Tabs"
+            "value": "Remove All"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Tabs schließen"
+            "value": "Alle entfernen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar todas las pestañas"
+            "value": "Quitar todas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "סגירת כל הכרטיסיות"
+            "value": "הסרת הכול"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてのタブを閉じる"
+            "value": "すべて外す"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭所有标签页"
+            "value": "全部移除"
           }
         }
       }
@@ -6750,7 +6750,7 @@
       }
     },
     "Groupe supprimé": {
-      "comment": "Message bref avec « Annuler » (#1123). Un groupe d'onglets vient d'être supprimé.",
+      "comment": "Message bref avec « Annuler » (#1123). Un groupe vient d'être supprimé.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -6791,42 +6791,42 @@
         }
       }
     },
-    "Groupes d'onglets": {
+    "Groupes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabgruppen"
+            "value": "Gruppen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab Groups"
+            "value": "Groups"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grupos de pestañas"
+            "value": "Grupos"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "קבוצות כרטיסיות"
+            "value": "קבוצות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブグループ"
+            "value": "グループ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "标签页组"
+            "value": "分组"
           }
         }
       }
@@ -6916,13 +6916,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabgruppen verwalten"
+            "value": "Gruppen verwalten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage Tab Groups"
+            "value": "Manage Groups"
           }
         },
         "es": {
@@ -6940,13 +6940,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブグループを管理"
+            "value": "グループを管理"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理标签页组"
+            "value": "管理分组"
           }
         }
       }
@@ -10407,42 +10407,42 @@
         }
       }
     },
-    "Mettre en lecture": {
+    "En faire la lecture en cours": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Lesen festlegen"
+            "value": "Zur aktuellen Lektüre machen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set as Reading"
+            "value": "Set as Current Reading"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poner en lectura"
+            "value": "Poner como lectura actual"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "הגדרה לקריאה"
+            "value": "הגדרה כקריאה הנוכחית"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "読書中にする"
+            "value": "今読んでいるものにする"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设为正在阅读"
+            "value": "设为当前阅读"
           }
         }
       }
@@ -12415,42 +12415,42 @@
         }
       }
     },
-    "Nouveau groupe avec les onglets ouverts": {
+    "Nouveau groupe avec ces lectures": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Tabgruppe mit offenen Tabs"
+            "value": "Neue Gruppe mit diesen Lektüren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Tab Group with Open Tabs"
+            "value": "New Group with These Readings"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nuevo grupo con las pestañas abiertas"
+            "value": "Nuevo grupo con estas lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "קבוצה חדשה עם הכרטיסיות הפתוחות"
+            "value": "קבוצה חדשה עם הקריאות האלה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "開いているタブで新規グループ"
+            "value": "この読みかけで新規グループ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用已打开的标签页新建组"
+            "value": "用这些篇目新建分组"
           }
         }
       }
@@ -12460,13 +12460,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue leere Tabgruppe"
+            "value": "Neue leere Gruppe"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Empty Tab Group"
+            "value": "New Empty Group"
           }
         },
         "es": {
@@ -12484,13 +12484,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規空のタブグループ"
+            "value": "空の新規グループ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建空白标签页组"
+            "value": "新建空白分组"
           }
         }
       }
@@ -12530,47 +12530,47 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建组…"
+            "value": "新建分组…"
           }
         }
       }
     },
-    "Nouvel onglet": {
+    "Nouvelle lecture": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Tab"
+            "value": "New Reading"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Tab"
+            "value": "Neue Lektüre"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nueva pestaña"
+            "value": "Nueva lectura"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "כרטיסייה חדשה"
+            "value": "קריאה חדשה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規タブ"
+            "value": "読むものを追加"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建标签页"
+            "value": "新增阅读"
           }
         }
       }
@@ -12855,44 +12855,44 @@
         }
       }
     },
-    "Onglet fermé": {
+    "Lecture retirée": {
       "comment": "Message bref avec « Annuler » (#1123). Une carte de Récents vient d'être fermée.",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab geschlossen"
+            "value": "Lektüre entfernt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab Closed"
+            "value": "Reading Removed"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pestaña cerrada"
+            "value": "Lectura quitada"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "הכרטיסייה נסגרה"
+            "value": "הקריאה הוסרה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブを閉じました"
+            "value": "読みかけから外しました"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已关闭标签页"
+            "value": "已从在读中移除"
           }
         }
       }
@@ -14477,44 +14477,44 @@
         }
       }
     },
-    "Cartes à montrer": {
+    "Lectures à montrer": {
       "comment": "Récents : ce que nomme le sélecteur Corpus / Ḥuqqot, pour la voix et la feuille des choix.",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Angezeigte Karten"
+            "value": "Angezeigte Lektüren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cards to show"
+            "value": "Readings to Show"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tarjetas que mostrar"
+            "value": "Lecturas que mostrar"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "כרטיסים להצגה"
+            "value": "קריאות להצגה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "表示するカード"
+            "value": "表示する読みかけ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要显示的卡片"
+            "value": "要显示的在读"
           }
         }
       }
@@ -15205,42 +15205,42 @@
         }
       }
     },
-    "Rechercher dans les onglets": {
+    "Rechercher dans les lectures": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search Tabs"
+            "value": "Search Readings"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabs durchsuchen"
+            "value": "Lektüren durchsuchen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar pestañas"
+            "value": "Buscar en las lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "חיפוש בכרטיסיות"
+            "value": "חיפוש בקריאות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブを検索"
+            "value": "読みかけを検索"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索标签页"
+            "value": "搜索在读"
           }
         }
       }
@@ -15330,13 +15330,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabgruppe umbenennen"
+            "value": "Gruppe umbenennen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename Tab Group"
+            "value": "Rename Group"
           }
         },
         "es": {
@@ -15354,13 +15354,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブグループ名を変更"
+            "value": "グループ名を変更"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重命名标签页组"
+            "value": "重命名分组"
           }
         }
       }
@@ -16127,42 +16127,42 @@
         }
       }
     },
-    "Récents": {
+    "Lectures": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recents"
+            "value": "Readings"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt"
+            "value": "Lektüren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recientes"
+            "value": "Lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "אחרונים"
+            "value": "קריאות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "読みかけ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "在读"
           }
         }
       }
@@ -17411,42 +17411,42 @@
         }
       }
     },
-    "Sélectionner des onglets": {
+    "Sélectionner des lectures": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabs auswählen"
+            "value": "Lektüren auswählen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select Tabs"
+            "value": "Select Readings"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seleccionar pestañas"
+            "value": "Seleccionar lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "בחירת כרטיסיות"
+            "value": "בחירת קריאות"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブを選択"
+            "value": "読みかけを選択"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择标签页"
+            "value": "选择篇目"
           }
         }
       }
@@ -18592,13 +18592,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabs sortieren nach"
+            "value": "Sortieren nach"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrange Tabs By"
+            "value": "Sort By"
           }
         },
         "es": {
@@ -18622,7 +18622,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排列方式"
+            "value": "排序方式"
           }
         }
       }
@@ -21894,19 +21894,19 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab anheften"
+            "value": "Anheften"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin Tab"
+            "value": "Pin"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fijar pestaña"
+            "value": "Fijar"
           }
         },
         "he": {
@@ -21924,7 +21924,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "固定标签页"
+            "value": "固定"
           }
         }
       }
@@ -23103,86 +23103,86 @@
         }
       }
     },
-    "Des groupes dans Récents": {
+    "Des groupes dans Lectures": {
       "comment": "Nouveautés 1.1.0, iPhone et iPad.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Groups in Recents"
+            "value": "Groups in Readings"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gruppen in „Zuletzt“"
+            "value": "Gruppen in „Lektüren“"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grupos en Recientes"
+            "value": "Grupos en Lecturas"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "קבוצות ב״אחרונים״"
+            "value": "קבוצות ב״קריאות״"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「最近」にグループ"
+            "value": "「読みかけ」にグループ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“最近”中的分组"
+            "value": "“在读”中的分组"
           }
         }
       }
     },
-    "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur.": {
+    "Rangez vos lectures en groupes, et remettez à sa place celle que vous avez retirée par erreur.": {
       "comment": "Nouveautés 1.1.0, iPhone et iPad.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sort your tabs into groups, and reopen one closed by mistake right where it was."
+            "value": "Sort your readings into groups, and put one removed by mistake back right where it was."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordnen Sie Ihre Tabs in Gruppen und öffnen Sie einen versehentlich geschlossenen Tab wieder an seinem Platz."
+            "value": "Ordnen Sie Ihre Lektüren in Gruppen, und holen Sie eine versehentlich entfernte an ihren Platz zurück."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordene sus pestañas en grupos y vuelva a abrir en su sitio la que cerró por error."
+            "value": "Ordene sus lecturas en grupos y devuelva a su sitio la que quitó por error."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "סדרו את הכרטיסיות בקבוצות, ופתחו מחדש במקומה כרטיסייה שנסגרה בטעות."
+            "value": "סדרו את הקריאות בקבוצות, והחזירו למקומה קריאה שהוסרה בטעות."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タブをグループにまとめ、誤って閉じたタブを元の位置に開き直せます。"
+            "value": "読みかけをグループにまとめ、誤って外したものを元の位置に戻せます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将标签页分组整理，并可在原位重新打开误关的标签页。"
+            "value": "将在读内容分组整理，误移除的也能放回原处。"
           }
         }
       }

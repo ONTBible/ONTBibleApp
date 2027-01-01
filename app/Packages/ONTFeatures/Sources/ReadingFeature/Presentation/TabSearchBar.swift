@@ -30,7 +30,7 @@ struct TabSearchBar: View {
             HStack(spacing: spacing.s) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Rechercher dans les onglets", text: $query)
+                TextField("Rechercher dans les lectures", text: $query)
                     .focused(isFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

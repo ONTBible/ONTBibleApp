@@ -24,13 +24,13 @@ final class GroupScrollPlaceTests: XCTestCase {
 
         choose("Soir", in: app)
         XCTAssertGreaterThan(place(app, group: "Soir"), 0)
-        choose("Récents", in: app)
+        choose("Lectures", in: app)
         attach(app, "retour de loin")
         XCTAssertEqual(place(app), left, accuracy: 2, "revenu d'un groupe éloigné, la page a bougé")
     }
 
     /// La hauteur du titre, qui défile avec la page.
-    private func place(_ app: XCUIApplication, group: String = "Récents") -> CGFloat {
+    private func place(_ app: XCUIApplication, group: String = "Lectures") -> CGFloat {
         app.staticTexts.matching(
             NSPredicate(format: "identifier == 'group-title' AND label == %@", group)
         ).firstMatch.frame.minY

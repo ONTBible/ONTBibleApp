@@ -15,7 +15,7 @@ final class ActiveTabFocusTests: XCTestCase {
         let card = try? XCTUnwrap(target, "toutes les cartes sont en lecture")
         guard let card else { return }
         card.press(forDuration: 1.0)
-        let entry = app.buttons["Mettre en lecture"]
+        let entry = app.buttons["En faire la lecture en cours"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Mettre en lecture » manque au menu de la carte")
         entry.tap()
         sleep(2)
