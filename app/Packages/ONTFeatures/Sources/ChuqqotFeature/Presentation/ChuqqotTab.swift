@@ -418,10 +418,22 @@ private struct PageDeChuqqah: View {
     /// poussée de la pile, la page n'a pas sa taille finale, et une position
     /// posée trop tôt est défaite quand la transition finit. `nil` entre les
     /// deux : redonner la même valeur ne déplacerait rien.
+    ///
+    /// Sous la carte de Récents qui grandit, rien n'est poussé : quelques
+    /// images suffisent, et la page le dit (`CoveredArrival`).
     private func settleAtArrival() async {
+        let cover = router.takeCoveredArrival()
+        defer {
+            if let cover {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(32))
+                    cover.settled()
+                }
+            }
+        }
         guard let block = arrival else { return }
         topBlock = block
-        try? await Task.sleep(for: .milliseconds(350))
+        try? await Task.sleep(for: .milliseconds(cover == nil ? 350 : 60))
         guard !Task.isCancelled else { return }
         topBlock = nil
         try? await Task.sleep(for: .milliseconds(20))
