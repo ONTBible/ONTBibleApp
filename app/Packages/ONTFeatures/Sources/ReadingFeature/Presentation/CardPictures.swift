@@ -139,8 +139,9 @@
         /// largeur d'un iPad, son texte serait illisible.
         private static let cardPageWidth: CGFloat = 402
         /// Le numéro de la façon de photographier : l'augmenter fait reprendre
-        /// toutes les photos. 2, le 1/01/27 : toujours debout (#1299).
-        static let edition = 2
+        /// toutes les photos. 2, le 1/01/27 : toujours debout (#1299). 3, le
+        /// même jour : de gauche à droite, même en hébreu (#1316).
+        static let edition = 3
 
         /// **Un téléphone couché ne photographie pas** : la page en largeur,
         /// tassée dans une carte en hauteur, était minuscule et coupée.
