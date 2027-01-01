@@ -13,10 +13,17 @@
     /// laisse les autres gestes décider. À réserver à ce qui se **voit** — une
     /// action part toujours d'un vrai geste.
     public struct ONTTouchDown: UIGestureRecognizerRepresentable {
+        public enum Space { case window, view }
+
+        let space: Space
         let onChange: @MainActor (_ isDown: Bool, _ location: CGPoint) -> Void
 
-        /// `location` est dans l'espace de la fenêtre.
-        public init(_ onChange: @escaping @MainActor (_ isDown: Bool, _ location: CGPoint) -> Void) {
+        /// Dans une liste, demander `.view` : suivre la place de chaque ligne à
+        /// l'écran la ferait recalculer à chaque image d'un défilement.
+        public init(
+            in space: Space = .window, _ onChange: @escaping @MainActor (_ isDown: Bool, _ location: CGPoint) -> Void
+        ) {
+            self.space = space
             self.onChange = onChange
         }
 
@@ -26,12 +33,19 @@
             observer.delaysTouchesBegan = false
             observer.delaysTouchesEnded = false
             observer.delegate = context.coordinator
-            observer.onChange = onChange
+            observer.onChange = reporting(through: context.converter)
             return observer
         }
 
         public func updateUIGestureRecognizer(_ observer: Observer, context: Context) {
-            observer.onChange = onChange
+            observer.onChange = reporting(through: context.converter)
+        }
+
+        private func reporting(through converter: CoordinateSpaceConverter) -> @MainActor (Bool, CGPoint) -> Void {
+            switch space {
+            case .window: onChange
+            case .view: { isDown, location in onChange(isDown, converter.convert(globalPoint: location)) }
+            }
         }
 
         public func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
