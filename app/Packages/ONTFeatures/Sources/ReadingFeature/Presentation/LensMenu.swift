@@ -39,7 +39,23 @@
             fileprivate weak var button: UIButton?
             fileprivate var menu: @MainActor () -> UIMenu = { UIMenu() }
 
-            func present() { button?.performPrimaryAction() }
+            private let holdFeedback = UIImpactFeedbackGenerator(style: .light)
+            private let openingFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+            /// Réveille le moteur dès le contact : sans cela, la première
+            /// vibration arrive en retard sur le geste.
+            func prepareFeedback() {
+                holdFeedback.prepare()
+                openingFeedback.prepare()
+            }
+
+            /// « Je t'ai compris, continue d'appuyer. »
+            func confirmHold() { holdFeedback.impactOccurred() }
+
+            func present() {
+                openingFeedback.impactOccurred()
+                button?.performPrimaryAction()
+            }
         }
     }
 #endif
