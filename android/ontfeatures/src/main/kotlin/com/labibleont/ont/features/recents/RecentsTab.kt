@@ -923,6 +923,7 @@ public fun RecentsTab(
                                 livre = ctx.livreDe(tab.bookId),
                                 chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 choisie = selection?.contains(tab.id),
+                                active = selection == null && tab.id == groupe.activeTab?.id,
                                 onCadre = { cadres[tab.id] = it },
                                 onClick = { toucher(tab) },
                                 menu = { ouvert, fermerMenu ->
@@ -1631,6 +1632,8 @@ private fun PastilleEpinglee(
     livre: BookOutline?,
     chuqqah: Chuqqah?,
     choisie: Boolean?,
+    /** La carte que la Bible reprend : le liseré épouse sa capsule (iOS #1294). */
+    active: Boolean,
     onCadre: (Rect) -> Unit,
     onClick: () -> Unit,
     menu: @Composable (Boolean, () -> Unit) -> Unit,
@@ -1638,22 +1641,30 @@ private fun PastilleEpinglee(
     val theme = LocalReadingTheme.current
     val fond = ONTColors.background(theme)
     var menuOuvert by remember { mutableStateOf(false) }
+    val enLecture = stringResource(R.string.now_reading)
     val adresse = if (tab.chuqqahId == null) locator(tab, livre) else ""
     Box {
         Row(
             Modifier
                 .onGloballyPositioned { onCadre(it.boundsInRoot()) }
+                // Autour de la capsule, sur le fond : posé dessus, l'or se perd
+                // sur son encre claire.
+                .then(if (active) Modifier.border(2.dp, ONTColors.accent(theme), RoundedCornerShape(50)).padding(4.dp) else Modifier)
                 .clip(RoundedCornerShape(50))
                 .background(ONTColors.ink(theme))
                 .then(if (choisie == true) Modifier.border(2.dp, ONTColors.accent(theme), RoundedCornerShape(50)) else Modifier)
                 .combinedClickable(onClick = onClick, onLongClick = { if (choisie == null) menuOuvert = true })
-                .semantics { if (choisie != null) selected = choisie }
+                .semantics {
+                    if (choisie != null) selected = choisie
+                    if (active) stateDescription = enLecture
+                }
                 .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val icon = if (tab.chuqqahId == null) Icons.Filled.Book else Icons.AutoMirrored.Filled.LibraryBooks
-            Icon(icon, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
+            // Aucun or sur la capsule claire : tout y prend la couleur du nom (iOS #1297).
+            Icon(icon, null, tint = fond, modifier = Modifier.size(14.dp))
             // Récents garde la Jost ONT pour ses noms de livres — l'exception
             // de Gloire à « toute translittération en Literata » (iOS #854).
             Text(
@@ -1664,7 +1675,7 @@ private fun PastilleEpinglee(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
-            Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(adresse, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
