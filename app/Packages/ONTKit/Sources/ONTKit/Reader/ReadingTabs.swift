@@ -126,7 +126,7 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
 
     var firstTabForTheBible: UUID? { tabs.first(where: \.canBeActive)?.id }
 
-    /// La lecture appelle ceci à chaque verset : tant que la carte est déjà la
+    /// Une ḥuqqah appelle ceci à chaque bloc : tant que la carte est déjà la
     /// dernière ouverte, rien ne change, donc rien ne s'enregistre.
     mutating func markOpened(at t: Int, now: Date) {
         let opened = tabs[t].lastOpenedAt
@@ -218,6 +218,9 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
 
     /// **L'onglet actif suit la lecture**, comme dans Bible Strong : la Bible
     /// est l'un des onglets. Sans onglet actif, la lecture en devient un.
+    ///
+    /// Ce n'est pas une ouverture : la place s'écrit aussi au lancement, ou
+    /// quand une page se prépare sans se montrer. Voir `enterActiveTab`.
     public mutating func follow(
         bookId: String, chapterId: String, verse: Int?, depth: Double? = nil, now: Date = .now
     ) {
@@ -232,7 +235,6 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[i].tabs[t].chapterId = chapterId
         groups[i].tabs[t].verse = verse
         groups[i].tabs[t].depth = depth
-        groups[i].markOpened(at: t, now: now)
     }
 
     /// **Une ḥuqqah lue a sa carte**, une seule par groupe : la relire la
@@ -250,10 +252,17 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[i].markOpened(at: t, now: now)
     }
 
-    public mutating func activate(_ tabId: UUID, now: Date = .now) {
+    public mutating func activate(_ tabId: UUID) {
         let i = currentIndex
-        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId && $0.canBeActive }) else { return }
+        guard groups[i].tabs.contains(where: { $0.id == tabId && $0.canBeActive }) else { return }
         groups[i].activeTabId = tabId
+    }
+
+    /// **Le lecteur entre dans la page de l'onglet actif** : elle est à
+    /// l'écran. C'est la seule chose que « Dernière ouverture » retient.
+    public mutating func enterActiveTab(now: Date = .now) {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == groups[i].activeTabId }) else { return }
         groups[i].markOpened(at: t, now: now)
     }
 
