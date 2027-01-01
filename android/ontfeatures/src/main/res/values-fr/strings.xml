@@ -213,7 +213,9 @@
     <string name="rename_group">Renommer le groupe</string>
     <string name="sort_by">Trier par</string>
     <string name="canon_order">Ordre du canon</string>
-    <string name="opening_order">Ordre d\'ouverture</string>
+    <string name="last_opened">Dernière ouverture</string>
+    <string name="date_added">Date d\'ajout</string>
+    <string name="manual_order">Manuel</string>
     <string name="done">Terminé</string>
     <string name="move">Déplacer</string>
     <string name="selection_count">Sélection : %1$d</string>

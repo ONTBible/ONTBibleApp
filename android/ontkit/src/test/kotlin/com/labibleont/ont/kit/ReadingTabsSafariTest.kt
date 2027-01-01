@@ -41,7 +41,7 @@ class ReadingTabsSafariTest {
     fun `fermer une selection garde le reste, et l actif ferme passe la main au premier`() {
         val (t, ids, _) = trois()
         val (a, b, c) = ids
-        val r = t.activate(c).close(setOf(b, c))
+        val r = t.activate(c, t0).close(setOf(b, c))
         assertEquals(listOf(a), r.current.tabs.map { it.id })
         assertEquals(a, r.current.activeTabId)
     }
@@ -81,7 +81,7 @@ class ReadingTabsSafariTest {
         val (t, ids, principal) = trois()
         val (a, b, c) = ids
         val (t2, etude) = t.addGroup("Étude", t0)
-        val r = t2.select(principal).activate(b).move(setOf(c, a), etude!!)
+        val r = t2.select(principal).activate(b, t0).move(setOf(c, a), etude!!)
         assertEquals(listOf(b), r.current.tabs.map { it.id })
         assertEquals(b, r.current.activeTabId)
         assertEquals(principal, r.currentGroupId)
@@ -135,13 +135,13 @@ class ReadingTabsSafariTest {
     }
 
     @Test
-    fun `trier par ouverture, le plus recent d abord`() {
+    fun `trier par date d ajout, le plus recent d abord`() {
         val g = ReadingTabGroup(
             id = "m", name = "",
             tabs = listOf(tab("a", ouvert = 1), tab("b", ouvert = 3), tab("c", ouvert = 2)),
             activeTabId = "a", createdAt = t0,
         )
-        val r = ReadingTabs.repaired(listOf(g), "m", t0).arrange(ReadingTabOrder.RECENTLY_OPENED)
+        val r = ReadingTabs.repaired(listOf(g), "m", t0).arrange(ReadingTabOrder.DATE_ADDED)
         assertEquals(listOf("b", "c", "a"), r.current.tabs.map { it.id })
     }
 

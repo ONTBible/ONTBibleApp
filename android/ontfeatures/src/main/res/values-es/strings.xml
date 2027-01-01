@@ -213,7 +213,9 @@
     <string name="rename_group">Renombrar grupo</string>
     <string name="sort_by">Ordenar por</string>
     <string name="canon_order">Orden canónico</string>
-    <string name="opening_order">Orden de apertura</string>
+    <string name="last_opened">Última apertura</string>
+    <string name="date_added">Fecha de adición</string>
+    <string name="manual_order">Manual</string>
     <string name="done">OK</string>
     <string name="move">Mover</string>
     <string name="selection_count">Seleccionadas: %1$d</string>
