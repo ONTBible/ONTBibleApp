@@ -1500,3 +1500,20 @@ La chaîne « Ordre d'ouverture » quitte `Localizable.xcstrings` et
 
 Rattrapage d'un comportement d'iOS ; le fichier reste sur l'appareil, sans
 synchronisation.
+
+## 1er janvier 2027 — Android : la place retenue est celle du milieu de l'écran (#1274, #1277) *(local)*
+
+Comme iOS : on retient le verset que traverse la ligne de lecture (45 % sous la
+barre du haut), avec `depth`, l'endroit du verset où elle tombe, et la page se
+rouvre à l'identique. Une page restée en haut garde le premier verset. Une
+introduction n'a pas de versets : sa place est un rang de bloc compté depuis 1,
+dans le même champ, et ne s'écrit nulle part. `depth` vit dans `lecteur.json` et
+`recents.json`, sans être synchronisé.
+
+À la fusion des positions, une date égale garde désormais la position locale,
+comme iOS : sans cela, chaque synchronisation effaçait `depth`.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS. Aucun format partagé ne change : `verse`
+était déjà synchronisé, `depth` ne l'est pas.
