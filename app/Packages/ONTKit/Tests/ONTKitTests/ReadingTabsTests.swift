@@ -449,4 +449,16 @@ struct ReadingTabsTests {
         tabs.moveGroups(fromOffsets: [2], toOffset: 0)
         #expect(tabs.groups.first?.id == main)
     }
+
+    @Test("la place exacte dans le verset suit la lecture, et un vieux fichier n'en a pas")
+    func depthFollowsTheReading() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        tabs.follow(bookId: "shemot", chapterId: "shemot-3", verse: 4, depth: 0.5)
+        #expect(tabs.current.tabs[0].depth == 0.5)
+        tabs.follow(bookId: "shemot", chapterId: "shemot-4", verse: 1)
+        #expect(tabs.current.tabs[0].depth == nil)
+
+        let old = #"{"id":"6F1B2C9E-0000-4000-8000-000000000000","bookId":"shemot","chapterId":"shemot-3","verse":4,"openedAt":0}"#
+        #expect(try JSONDecoder().decode(ReadingTab.self, from: Data(old.utf8)).depth == nil)
+    }
 }

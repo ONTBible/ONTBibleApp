@@ -157,7 +157,7 @@ public struct BibleTab: View {
     /// L'action de « Reprendre » — le verset, explicitement : la promesse est
     /// de rendre l'endroit, pas le chapitre.
     private func reprendre(_ position: ReadingPosition) {
-        router.resume(book: position.bookId, chapter: position.chapterId, place: position.verse)
+        router.resume(book: position.bookId, chapter: position.chapterId, place: position.verse, depth: position.depth)
     }
 
     /// L'en-tête d'un corpus — le titre, et le second nom dans le registre.

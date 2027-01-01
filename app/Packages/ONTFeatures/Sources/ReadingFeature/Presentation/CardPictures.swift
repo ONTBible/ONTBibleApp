@@ -8,9 +8,8 @@
     /// La page d'une carte, photographiée là où le lecteur en était.
     struct PagePicture {
         let image: UIImage
-        /// Ce que l'image montre au-dessus de la première ligne, en part de sa
-        /// largeur : la place de la barre. La carte commence dessous, la page
-        /// ouverte la montre.
+        /// Ce que la carte coupe en haut de l'image, en part de sa largeur ;
+        /// la page ouverte le montre.
         let headroomShare: CGFloat
     }
 
@@ -133,6 +132,7 @@
         /// Assez pour une carte qui grandit jusqu'à l'écran : la vraie page
         /// prend le relais avant la fin.
         private static let scale: CGFloat = 2
+        private static let tabBarHeight: CGFloat = 49
         /// Ce qui reste au-dessus de la première ligne d'une carte.
         private static let breath: CGFloat = 10
         /// Hors du téléphone, une carte montre la page d'un iPhone : à la
@@ -157,6 +157,9 @@
                 arrival.revealed()
                 controller.view.removeFromSuperview()
             }
+            // Un téléphone a une barre d'onglets : la fin d'une page s'arrête
+            // au-dessus.
+            controller.additionalSafeAreaInsets.bottom = tabBarHeight
             controller.view.layoutIfNeeded()
             await arrival.untilSettled(by: .now + .seconds(2))
             // La position visée n'est peinte qu'à l'image d'après.
@@ -174,8 +177,12 @@
                 context.cgContext.translateBy(x: origin.x - scroll.bounds.minX, y: origin.y - scroll.bounds.minY)
                 scroll.layer.render(in: context.cgContext)
             }
-            let firstLine = arrival.firstLine.map { CGFloat($0) } ?? scroll.adjustedContentInset.top
-            return PagePicture(image: image, headroomShare: max(0, firstLine - breath) / size.width)
+            let pageStart = scroll.adjustedContentInset.top - breath
+            // La carte se centre sur ce qu'on lisait ; au début d'une page,
+            // elle en montre le titre.
+            let halfCard = size.width / TabCard.pageRatio / 2
+            let cardStart = arrival.focus.map { max(pageStart, CGFloat($0) - halfCard) } ?? pageStart
+            return PagePicture(image: image, headroomShare: max(0, cardStart) / size.width)
         }
 
         private static func scrollView(in view: UIView) -> UIScrollView? {
