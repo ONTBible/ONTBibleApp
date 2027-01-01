@@ -4,8 +4,8 @@ import Observation
 
 /// Le modèle du lexique.
 ///
-/// Ne dépend que de `GlossaryRepository` : la feature n'a aucune raison de
-/// pouvoir lire le corpus, et ne le peut donc pas.
+/// La feature n'a aucune raison de pouvoir lire le corpus, et ne le peut donc
+/// pas. Il ne lui en faut que les noms des livres, reçus par `bookOutline`.
 @MainActor
 @Observable
 public final class LexiconModel {
@@ -15,6 +15,7 @@ public final class LexiconModel {
     private let sourceLexicon: any SourceLexiconRepository
     private let arrivals: any ArrivalsRepository
     private let now: @Sendable () -> Date
+    private let bookOutline: @MainActor (String) -> BookOutline?
 
     /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
     /// lit dans sa part, à l'ouverture.
@@ -55,7 +56,8 @@ public final class LexiconModel {
         feuilles: any PrononciationRepository,
         sourceLexicon: any SourceLexiconRepository = NoSourceLexicon(),
         arrivals: any ArrivalsRepository = NoArrivals(),
-        now: @escaping @Sendable () -> Date = { .now }
+        now: @escaping @Sendable () -> Date = { .now },
+        bookOutline: @escaping @MainActor (String) -> BookOutline? = { _ in nil }
     ) {
         self.glossary = glossary
         self.shemot = shemot
@@ -63,6 +65,7 @@ public final class LexiconModel {
         self.sourceLexicon = sourceLexicon
         self.arrivals = arrivals
         self.now = now
+        self.bookOutline = bookOutline
         load()
     }
 
@@ -173,6 +176,9 @@ public final class LexiconModel {
     public func isSourceWord(_ lemma: String) -> Bool {
         entry(lemma) == nil && lemma.hasPrefix("grc-")
     }
+
+    /// Le livre d'un passage, pour le nommer.
+    public func book(_ bookId: String) -> BookOutline? { bookOutline(bookId) }
 
     /// Les passages où un intraduisible paraît.
     ///

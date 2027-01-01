@@ -357,7 +357,8 @@ final class Composition {
             glossary: glossary, shemot: shemotSurDisque,
             feuilles: prononciation,
             sourceLexicon: lecteursDuDisque.sourceLexicon,
-            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"))
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"),
+            bookOutline: { bookId in corpus.allBooks().first { $0.id == bookId } })
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(
             depot: chuqqotDuDisque,

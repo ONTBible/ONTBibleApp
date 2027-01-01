@@ -131,3 +131,16 @@ public struct Occurrence: Hashable, Sendable {
 
 // `GlossaryFile` et `OccurrencesFile` vivaient ici — des enveloppes de fichier,
 // pas des concepts de l'ONT. `ONTSchema` les porte désormais, engendrées.
+
+extension Sequence where Element == Occurrence {
+    /// Une ligne par verset et par niveau : un mot deux fois dans un verset
+    /// donnait deux lignes qui ouvrent le même endroit. Une introduction n'a
+    /// pas de verset, ses passages restent donc distincts.
+    public func onePerVerse() -> [Occurrence] {
+        var seen: Set<[String]> = []
+        return filter { occurrence in
+            let place = occurrence.verse.map(String.init) ?? occurrence.snippet
+            return seen.insert([occurrence.chapterId, occurrence.level.rawValue, place]).inserted
+        }
+    }
+}
