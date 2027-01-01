@@ -302,11 +302,12 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     }
 
     /// **Les épinglés survivent**, comme dans Safari : épingler, c'est
-    /// justement dire « celui-là reste ».
-    public mutating func closeOthers(than tabId: UUID) {
+    /// justement dire « celui-là reste ». `shown` : ceux que le lecteur a sous
+    /// les yeux ; il ne ferme pas ce qu'il ne voit pas.
+    public mutating func closeOthers(than tabId: UUID, among shown: Set<UUID>) {
         let i = currentIndex
         guard let kept = groups[i].tabs.first(where: { $0.id == tabId }) else { return }
-        groups[i].tabs.removeAll { $0.id != tabId && !$0.isPinned }
+        groups[i].tabs.removeAll { $0.id != tabId && !$0.isPinned && shown.contains($0.id) }
         if let active = groups[i].activeTabId, !groups[i].tabs.contains(where: { $0.id == active }) {
             groups[i].activeTabId = kept.canBeActive ? tabId : groups[i].firstTabForTheBible
         }
