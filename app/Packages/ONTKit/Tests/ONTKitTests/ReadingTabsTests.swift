@@ -279,7 +279,8 @@ struct ReadingTabsTests {
     @Test("la dernière carte où l'on est entré passe en tête, pas la dernière créée")
     func arrangeByLastOpened() {
         var (tabs, a, b, c) = threeInOrder()
-        tabs.activate(a, now: at(10))
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
         tabs.arrange(by: .lastOpened)
         #expect(tabs.current.tabs.map(\.id) == [a, c, b])
     }
@@ -288,7 +289,8 @@ struct ReadingTabsTests {
     func arrangeByDateAdded() {
         var (tabs, a, b, c) = threeInOrder()
         tabs.arrange(by: .dateAdded)
-        tabs.activate(a, now: at(10))
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
         tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.map(\.id) == [c, b, a])
     }
@@ -305,7 +307,8 @@ struct ReadingTabsTests {
     func theOrderIsKept() {
         var (tabs, a, b, c) = threeInOrder()
         tabs.arrange(by: .lastOpened)
-        tabs.activate(b, now: at(10))
+        tabs.activate(b)
+        tabs.enterActiveTab(now: at(10))
         tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.map(\.id) == [b, c, a])
     }
@@ -315,6 +318,7 @@ struct ReadingTabsTests {
         var (tabs, _, _, _) = threeInOrder()
         tabs.follow(chuqqah: "x", block: nil, now: at(4))
         tabs.arrange(by: .lastOpened)
+        tabs.enterActiveTab(now: at(5))
         tabs.follow(bookId: "shemot", chapterId: "shemot-4", verse: 1, now: at(5))
         tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.first?.chapterId == "shemot-4")
@@ -323,11 +327,20 @@ struct ReadingTabsTests {
         #expect(tabs.current.tabs.first?.chuqqahId == "x")
     }
 
+    @Test("préparer une page sans la montrer ne fait pas avancer sa carte")
+    func preparingAPageIsNotOpeningIt() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.activate(a)
+        tabs.follow(bookId: "bereshit", chapterId: "bereshit-1", verse: 1, now: at(10))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+    }
+
     @Test("lire la carte déjà en tête ne change pas sa date : rien de plus à enregistrer")
     func readingOnDoesNotTouchTheDate() {
         var (tabs, _, _, _) = threeInOrder()
         let before = tabs
-        tabs.follow(bookId: "shemot", chapterId: "shemot-3", verse: 1, now: at(50))
+        tabs.enterActiveTab(now: at(50))
         #expect(tabs == before)
     }
 
@@ -363,7 +376,8 @@ struct ReadingTabsTests {
         var (tabs, a, b, c) = threeInOrder()
         tabs.arrange(by: .lastOpened)
         tabs.arrange(by: .manual)
-        tabs.activate(a, now: at(10))
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
         tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.map(\.id) == [c, b, a])
     }

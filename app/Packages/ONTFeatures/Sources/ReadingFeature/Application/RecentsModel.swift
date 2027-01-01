@@ -56,6 +56,7 @@ public final class RecentsModel {
     }
 
     public func activate(_ tabId: UUID) { change { $0.activate(tabId) } }
+    public func enterActiveTab() { change { $0.enterActiveTab() } }
     @discardableResult
     public func close(_ tabId: UUID) -> ReadingTabsRemoval? { remove { $0.close(tabId) } }
     @discardableResult
