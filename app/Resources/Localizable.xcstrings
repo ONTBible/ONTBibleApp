@@ -23187,6 +23187,594 @@
         }
       }
     },
+    "Récents devient Lectures": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recents Is Now Readings"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus „Zuletzt“ wird „Lektüren“"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recientes pasa a ser Lecturas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״אחרונים״ נקרא עכשיו ״קריאות״"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「最近」は「読みかけ」に"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“最近”现更名为“在读”"
+          }
+        }
+      }
+    },
+    "Chaque carte montre la page où vous en étiez, et un sélecteur sépare le Corpus des Ḥuqqot.": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each card shows the page where you left off, and a selector separates the Corpus from the Ḥuqqot."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Karte zeigt die Seite, auf der Sie waren, und eine Auswahl trennt das Korpus von den Ḥuqqot."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada tarjeta muestra la página donde se quedó, y un selector separa el Corpus de las Ḥuqqot."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל כרטיס מראה את העמוד שבו עצרתם, ובורר מפריד בין הקורפוס לחקות."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各カードに読んでいたページが表示され、コーパスとフッコートを切り替えられます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每张卡片都显示您读到的那一页，并可在语料与胡科特之间切换。"
+          }
+        }
+      }
+    },
+    "D'un groupe à l'autre": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From One Group to the Next"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von Gruppe zu Gruppe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De un grupo a otro"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקבוצה לקבוצה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループからグループへ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在分组之间切换"
+          }
+        }
+      }
+    },
+    "Glissez la page pour changer de groupe, et tirez après le dernier pour en créer un.": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe the page to change groups, and pull past the last one to create a new one."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wischen Sie die Seite, um die Gruppe zu wechseln, und ziehen Sie über die letzte hinaus, um eine neue anzulegen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslice la página para cambiar de grupo y tire más allá del último para crear uno."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החליקו את העמוד כדי לעבור קבוצה, ומשכו מעבר לאחרונה כדי ליצור חדשה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページをスワイプしてグループを切り替え、最後のグループの先まで引くと新しいグループを作れます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻扫页面即可切换分组，拉过最后一个分组即可新建。"
+          }
+        }
+      }
+    },
+    "Retrouver sa place": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back Where You Were"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück an Ihrer Stelle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a su sitio"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חזרה למקום שבו הייתם"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の位置に戻る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到原处"
+          }
+        }
+      }
+    },
+    "Chaque groupe se rouvre là où vous l'aviez laissé.": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each group reopens right where you left it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Gruppe öffnet sich dort, wo Sie sie verlassen haben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada grupo se abre donde lo dejó."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל קבוצה נפתחת במקום שבו השארתם אותה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各グループは、離れたときの位置で開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个分组都会在您离开时的位置重新打开。"
+          }
+        }
+      }
+    },
+    "Des boutons qui répondent": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons That Respond"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten, die reagieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botones que responden"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כפתורים שמגיבים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手応えのあるボタン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更灵敏的按钮"
+          }
+        }
+      }
+    },
+    "Ils cèdent sous le doigt dès que vous les touchez.": {
+      "comment": "Nouveautés 1.1.1, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They give under your finger the moment you touch them."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie geben unter dem Finger nach, sobald Sie sie berühren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceden bajo el dedo en cuanto los toca."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הם נכנעים מתחת לאצבע ברגע הנגיעה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触れた瞬間に、指の下で沈みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手指一触，按钮便随之下沉。"
+          }
+        }
+      }
+    },
+    "Les passages d'une fiche": {
+      "comment": "Nouveautés 1.1.1, toutes plateformes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Passages of an Entry"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Stellen eines Eintrags"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pasajes de una ficha"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקטעים שבערך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目の該当箇所"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词条中的经文"
+          }
+        }
+      }
+    },
+    "Touchez un passage, et le texte s'ouvre au bon verset.": {
+      "comment": "Nouveautés 1.1.1, toutes plateformes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a passage, and the text opens at the right verse."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie eine Stelle, und der Text öffnet sich beim richtigen Vers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elija un pasaje y el texto se abre en el versículo."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחרו קטע, והטקסט ייפתח בפסוק הנכון."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "箇所を選ぶと、本文がその節で開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一段经文，正文便会在对应的节打开。"
+          }
+        }
+      }
+    },
+    "Les tableaux des ḥuqqot": {
+      "comment": "Nouveautés 1.1.1, toutes plateformes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Tables in the Ḥuqqot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tabellen der Ḥuqqot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las tablas de las ḥuqqot"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הטבלאות בחקות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フッコートの表"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胡科特中的表格"
+          }
+        }
+      }
+    },
+    "Ils se lisent en deux colonnes.": {
+      "comment": "Nouveautés 1.1.1, toutes plateformes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They now read in two columns."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie lesen sich in zwei Spalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se leen en dos columnas."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הן נקראות בשני טורים."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2列で読めるようになりました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在以两栏呈现。"
+          }
+        }
+      }
+    },
+    "Des sélecteurs qui répondent": {
+      "comment": "Nouveautés 1.1.1, Mac.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selectors That Respond"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahlleisten, die reagieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selectores que responden"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בוררים שמגיבים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反応する切り替え"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换控件恢复响应"
+          }
+        }
+      }
+    },
+    "Ils réagissent de nouveau à la souris.": {
+      "comment": "Nouveautés 1.1.1, Mac.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They respond to the mouse again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie reagieren wieder auf die Maus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelven a reaccionar al ratón."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הם שוב מגיבים לעכבר."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マウス操作に再び反応します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在又能响应鼠标了。"
+          }
+        }
+      }
+    },
     "La fiche entière en une capture": {
       "comment": "Nouveautés 1.1.0, iPhone et iPad.",
       "extractionState": "manual",
