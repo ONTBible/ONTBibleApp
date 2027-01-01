@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.runtime.mutableIntStateOf
@@ -1596,28 +1597,53 @@ private fun Carte(
             }
             Icon(icon, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
-            Text(
-                tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
-                    ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
-                    ?: tab.bookId,
-                // **En Jost, l'exception voulue** à l'hébreu en Literata
-                // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
-                // « remets en Jost dans la tab Récents les noms des livres ».
-                // Une carte se repère, elle ne se lit pas. La Jost complétée
-                // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
-                // ni ḥ.
-                style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
-                color = if (active) or else ONTColors.ink(theme),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (tab.chuqqahId == null) {
-                Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+            // Aux grandes tailles, l'adresse passe sous le nom, qui ne se coupe
+            // plus ; un titre de ḥuqqah prend deux lignes (iOS #1304).
+            val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+            val name: @Composable (Modifier) -> Unit = { place ->
+                Text(
+                    tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                        ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
+                        ?: tab.bookId,
+                    // **En Jost, l'exception voulue** à l'hébreu en Literata
+                    // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
+                    // « remets en Jost dans la tab Récents les noms des livres ».
+                    // Une carte se repère, elle ne se lit pas. La Jost complétée
+                    // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
+                    // ni ḥ.
+                    style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
+                    color = if (active) or else ONTColors.ink(theme),
+                    maxLines = if (largeText && tab.chuqqahId != null) 2 else 1,
+                    // Un nom seul sur sa ligne et encore trop long rétrécit un peu.
+                    autoSize = if (largeText && tab.chuqqahId == null) {
+                        TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+                    } else {
+                        null
+                    },
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = place,
+                )
+            }
+            val address: @Composable () -> Unit = {
+                if (tab.chuqqahId == null) {
+                    Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+                }
+            }
+            if (largeText) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    name(Modifier)
+                    address()
+                }
+            } else {
+                name(Modifier.weight(1f, fill = false))
+                address()
             }
         }
     }
 }
+
+/** À partir de cette échelle de texte, la légende d'une carte se met sur deux lignes. */
+private const val LARGE_TEXT_SCALE = 1.3f
 
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable

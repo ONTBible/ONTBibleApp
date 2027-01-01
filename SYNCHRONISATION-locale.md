@@ -1577,3 +1577,13 @@ sélecteur est hors de la grille : le titre se replie dans la barre, lui reste. 
 
 Rattrapage d'iOS ; les textes viennent de son catalogue, rien ne change de
 format.
+
+## 1er janvier 2027 — Android : le nom du livre n'est plus coupé aux grandes tailles (#1304) *(local)*
+
+À partir de 1,3 fois la taille de texte, sous une carte de Récents, le nom a sa
+ligne et « 7 : 17 » passe dessous ; un nom encore trop long rétrécit un peu, un
+titre de ḥuqqah prend deux lignes. Rien ne change en dessous.
+
+### Pourquoi cette entrée est locale
+
+Affichage seulement ; iOS fait la même correction de son côté.
