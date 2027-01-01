@@ -330,6 +330,13 @@ public data class BookOutline(
      */
     public val short: String? = null,
 ) {
+
+    /**
+     * Une introduction n'a pas de versets : sa place se compte en blocs, et ne
+     * s'écrit nulle part (iOS #1274).
+     */
+    public fun isIntroduction(unitId: String): Boolean = intro?.id == unitId
+
     public val verseCount: Int
         get() = chapters.sumOf { it.verseCount }
 }

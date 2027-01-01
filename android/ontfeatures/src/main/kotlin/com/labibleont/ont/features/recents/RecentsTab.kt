@@ -336,11 +336,18 @@ public class RecentsContexte(
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
 private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
-    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
-    val nom = ctx.livreDe(tab.bookId)?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
-    val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(tab.verse))
-    return Partage.avecLien("$nom $adresse", lien)
+    val livre = ctx.livreDe(tab.bookId)
+    val nom = livre?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
+    val verse = tab.verse.takeUnless { livre?.isIntroduction(tab.chapterId) == true }
+    val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(verse))
+    return Partage.avecLien(listOf(nom, locator(tab, livre)).filter { it.isNotEmpty() }.joinToString(" "), lien)
+}
+
+/** « 7 : 17 ». Vide pour une introduction, dont la place ne s'écrit pas. */
+internal fun locator(tab: ReadingTab, livre: BookOutline?): String {
+    if (livre?.isIntroduction(tab.chapterId) == true) return ""
+    val unit = tab.chapterId.removePrefix("${tab.bookId}-")
+    return tab.verse?.let { ReferenceStyle.chapterVerse(unit, it.toString()) } ?: unit
 }
 
 private fun copier(context: Context, texte: String) {
@@ -1343,8 +1350,7 @@ private fun Carte(
     val reperePage = LocalRepereDePage.current
     val enLecture = stringResource(R.string.now_reading)
     val fermerLibelle = stringResource(R.string.close_tab)
-    val unitePrefixe = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unitePrefixe, it.toString()) } ?: unitePrefixe
+    val adresse = locator(tab, livre)
     val or = ONTColors.accent(theme)
     // Choisie, l'or du thème ; sinon un filet du séparateur. La page de la
     // carte et l'écran voilé sont trop proches en sombre pour que la carte
@@ -1590,8 +1596,7 @@ private fun PastilleEpinglee(
     val theme = LocalReadingTheme.current
     val fond = ONTColors.background(theme)
     var menuOuvert by remember { mutableStateOf(false) }
-    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
+    val adresse = locator(tab, livre)
     Box {
         Row(
             Modifier

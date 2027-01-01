@@ -144,7 +144,13 @@ public fun BibleTab(
             }
 
             position?.let {
-                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), model.bookNameIsHebrew(it.bookId), onReprendre)
+                CarteReprendre(
+                    it,
+                    model.unitTitle(it.bookId, it.chapterId, it.chapterTitle),
+                    model.bookNameIsHebrew(it.bookId),
+                    isIntroduction = model.esquisse(it.bookId)?.isIntroduction(it.chapterId) == true,
+                    onReprendre,
+                )
             }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
@@ -197,7 +203,13 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, unitTitle: String, unitTitleIsHebrew: Boolean, onReprendre: (ReadingPosition) -> Unit) {
+private fun CarteReprendre(
+    position: ReadingPosition,
+    unitTitle: String,
+    unitTitleIsHebrew: Boolean,
+    isIntroduction: Boolean,
+    onReprendre: (ReadingPosition) -> Unit,
+) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -214,7 +226,7 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, unitTit
             Text(stringResource(R.string.resume), color = ONTColors.ink(theme), fontSize = 16.sp)
             // Un nom ONT, donc en Literata italique ; le français reste droit (iOS #854).
             Text(
-                ReferenceStyle.chapterVerse(unitTitle, position.verse.toString()),
+                if (isIntroduction) unitTitle else ReferenceStyle.chapterVerse(unitTitle, position.verse.toString()),
                 style = if (unitTitleIsHebrew) hebreu(RoleDHebreu.Footnote) else TextStyle(fontSize = 13.sp),
                 color = ONTColors.inkSoft(theme),
             )
