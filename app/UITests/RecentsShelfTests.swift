@@ -23,11 +23,51 @@ final class RecentsShelfTests: XCTestCase {
         attach("sélection")
     }
 
+    func testTheOutlineFitsAPinnedCard() throws {
+        let app = try launchWithBothShelves(pinned: true)
+        sleep(2)
+        attach("épinglées")
+        app.segmentedControls.buttons["Ḥuqqot"].tap()
+        sleep(2)
+        attach("ḥuqqah épinglée")
+    }
+
+    /// Comme chez Apple Music : les cartes défilent derrière lui.
+    func testTheSelectorStaysAtTheTopWhileTheCardsScroll() throws {
+        let app = try launchWithBothShelves(passages: 12)
+        let selector = app.segmentedControls.firstMatch
+        let atRest = selector.frame.minY
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        attach("défilé")
+        XCTAssertFalse(app.staticTexts["group-title"].isHittable, "le titre doit défiler")
+        let pinned = selector.frame.minY
+        XCTAssertLessThan(pinned, atRest)
+        let menu = app.buttons["options-menu"].frame.maxY
+        XCTAssertTrue((menu...menu + 24).contains(pinned), "le sélecteur est à \(pinned), les boutons finissent à \(menu)")
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        XCTAssertEqual(selector.frame.minY, pinned, accuracy: 1, "le sélecteur est parti avec les cartes")
+
+        app.segmentedControls.buttons["Ḥuqqot"].tap()
+        sleep(2)
+        attach("côté court")
+        XCTAssertEqual(cards(app), 1)
+        app.segmentedControls.buttons["Corpus"].tap()
+        sleep(2)
+        app.swipeUp(velocity: .slow)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        sleep(2)
+        XCTAssertEqual(selector.frame.minY, atRest, accuracy: 1, "revenu en haut, il reprend sa place")
+        attach("revenu")
+    }
+
     /// À l'arrivée, l'écran se rafraîchit sans cesse : les pages des cartes se
     /// photographient. Aucun toucher ne doit s'y perdre.
     func testEveryTouchCountsWhileThePicturesAreTaken() throws {
         let app = try launchWithBothShelves()
-        for turn in 1...10 {
+        for turn in 1...20 {
             let isChuqqot = turn.isMultiple(of: 2) == false
             app.segmentedControls.buttons[isChuqqot ? "Ḥuqqot" : "Corpus"].tap()
             let count = expectation(
@@ -59,14 +99,15 @@ final class RecentsShelfTests: XCTestCase {
         XCTAssertEqual(cards(app), 2, "les cartes qu'on ne voyait pas ont été fermées")
     }
 
-    private func launchWithBothShelves() throws -> XCUIApplication {
+    private func launchWithBothShelves(passages: Int = 2, pinned: Bool = false) throws -> XCUIApplication {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let places = [("chuqqot", "exemple"), ("bereshit", "bereshit-5"), ("bereshit", "bereshit-3")]
+        let places: [(String, String)] = [("chuqqot", "exemple"), ("bereshit", "bereshit-5"), ("bereshit", "bereshit-3")]
+            + (2..<max(2, passages)).map { ("bereshit", "bereshit-\($0 + 4)") }
         let tabs: [[String: Any]] = places.enumerated().map { rank, place in
             [
                 "id": UUID().uuidString, "bookId": place.0, "chapterId": place.1, "verse": 1,
-                "openedAt": 800_000_000 - rank * 60,
+                "openedAt": 800_000_000 - rank * 60, "isPinned": pinned,
             ]
         }
         let group: [String: Any] = [
@@ -86,6 +127,8 @@ final class RecentsShelfTests: XCTestCase {
         wait(
             for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: recentsTab)],
             timeout: 30)
+        // L'ouverture animée finit de s'effacer.
+        sleep(1)
         // Le choix est retenu d'une épreuve à l'autre.
         app.segmentedControls.buttons["Corpus"].tap()
         sleep(1)

@@ -72,6 +72,10 @@ public struct RecentsTab: View {
     /// Le défilement de chaque page de groupe — ce que l'*autoscroll* d'un
     /// glisser fait avancer.
     @State private var pageScrolls: [UUID: ScrollPosition] = [:]
+    /// Où le sélecteur se pose dans chaque page quand rien n'a défilé.
+    @State private var selectorRests: [UUID: CGFloat] = [:]
+    private nonisolated static let pinnedGap: CGFloat = 8
+    private static let pageSpace = "recents-page"
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -199,7 +203,18 @@ public struct RecentsTab: View {
         } set: { chosen in
             shelf = chosen
             if selection != nil { selection = [] }
+            showFirstCards()
         }
+    }
+
+    /// L'autre côté commence à ses premières cartes, sans que le sélecteur
+    /// quitte le doigt qui vient de le toucher.
+    private func showFirstCards() {
+        let page = recents.current.id
+        guard let geometry = dragBox.scrolls[page], let rest = selectorRests[page] else { return }
+        let pinned = max(0, rest - Self.pinnedGap)
+        guard geometry.contentOffset.y + geometry.contentInsets.top > pinned else { return }
+        pageScrolls[page, default: ScrollPosition()].scrollTo(y: pinned)
     }
 
     /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
@@ -403,12 +418,14 @@ public struct RecentsTab: View {
         {
             GeometryReader { page in
                 let origin = page.frame(in: .global).origin
-                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                // Épinglée, la carte est une capsule.
+                let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
+                RoundedRectangle(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
                     .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
                     // Une lueur dorée : le relief d'un objet qui se déplace,
                     // plutôt que d'un trait qui saute.
                     .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
-                    .frame(width: frame.width, height: frame.width / TabCard.pageRatio)
+                    .frame(width: frame.width, height: height)
                     .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
                     .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
             }
@@ -495,7 +512,18 @@ public struct RecentsTab: View {
             }
             shelfSelector
                 .padding(.horizontal, ONTLayout.largeTitleMargin)
+                // **Le titre défile, le sélecteur reste**, sous les boutons du
+                // haut, et les cartes passent derrière son verre : celui
+                // d'Apple Music (vidéo de Gloire, 1/01/27).
+                .visualEffect { selector, place in
+                    selector.offset(y: max(0, Self.pinnedGap - place.frame(in: .scrollView).minY))
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.pageSpace)).minY } action: {
+                    selectorRests[group.id] = $0
+                }
                 .padding(.top, spacing.m)
+                .zIndex(1)
+            VStack(spacing: 0) {
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
@@ -532,8 +560,11 @@ public struct RecentsTab: View {
                     .padding(.horizontal, spacing.xxl)
                     .padding(.top, spacing.s)
             }
+            }
+            // Sur les cartes seules : le sélecteur passe devant.
+            .overlay(alignment: .topLeading) { activeOutline(of: group) }
           }
-          .overlay(alignment: .topLeading) { activeOutline(of: group) }
+          .coordinateSpace(.named(Self.pageSpace))
         }
         .scrollPosition(
             Binding(
@@ -2029,9 +2060,8 @@ private struct PinnedPill: View {
     private var spacing = ONTSpacing()
     @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
 
-    /// Un liseré pour les cartes choisies, en sélection — et rien d'autre :
-    /// l'onglet actif portait un liseré doré, retiré à la demande de Gloire
-    /// (11 décembre 2026), comme Safari qui n'en met pas.
+    /// Un liseré pour les cartes choisies, en sélection. Celui de la carte en
+    /// lecture est dessiné par la page (`activeOutline`).
     private var outline: Color {
         isSelected == true ? ONTColors.accent(theme.mode) : .clear
     }
