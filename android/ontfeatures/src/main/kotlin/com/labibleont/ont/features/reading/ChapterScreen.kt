@@ -205,6 +205,10 @@ public fun ChapterScreen(
      */
     etatListe: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
+    /** Vrai tant qu'une image couvre la page : on s'y pose sans mouvement, et le verset ne s'allume qu'ensuite. */
+    covered: () -> Boolean = { false },
+    /** La page est à la place visée. */
+    onSettled: () -> Unit = {},
 ) {
     // L'introduction d'un livre est hors corpus : gloses et hébreu y restent
     // visibles, quels que soient les réglages (iOS #751).
@@ -304,7 +308,7 @@ public fun ChapterScreen(
     // l'élément 0. Un verset introuvable ne fait rien — et c'est la bonne
     // réponse : défiler vers le vide serait pire que de rester en tête.
     LaunchedEffect(chapitre.id, versetVise, blocs, focusVise, depthToRestore) {
-        val n = versetVise ?: return@LaunchedEffect
+        val n = versetVise ?: return@LaunchedEffect onSettled()
         if (isIntroduction) {
             // L'en-tête est l'élément 0 : le bloc n est l'élément n. Le premier
             // reste en haut de page, sous le titre, sauf si l'on y était descendu.
@@ -313,17 +317,17 @@ public fun ChapterScreen(
                 // Deux images : le bloc se pose, puis dit ses bornes.
                 withFrameNanos {}
                 withFrameNanos {}
-                val bounds = suivi.borne(n) ?: return@LaunchedEffect
+                val bounds = suivi.borne(n) ?: return@LaunchedEffect onSettled()
                 etatListe.scrollBy(
                     scrollToRestore(bounds.start, bounds.endInclusive - bounds.start, fenetre.first, readingLine, depthToRestore),
                 )
             }
-            return@LaunchedEffect
+            return@LaunchedEffect onSettled()
         }
         val rang = blocs.indexOfFirst { bloc ->
             bloc is Block.Verses && bloc.verses.any { it.n == n }
         }
-        if (rang < 0) return@LaunchedEffect
+        if (rang < 0) return@LaunchedEffect onSettled()
         if (!focusVise) {
             if (depthToRestore == null) {
                 etatListe.animateScrollToItem(rang + 1)
@@ -333,7 +337,7 @@ public fun ChapterScreen(
                 withFrameNanos {}
                 amener(n, anime = false, depth = depthToRestore)
             }
-            return@LaunchedEffect
+            return@LaunchedEffect onSettled()
         }
         focus = null
         allumage.snapTo(0f)
@@ -341,7 +345,11 @@ public fun ChapterScreen(
         // Deux images : le bloc se pose, puis ses versets disent leurs bornes.
         withFrameNanos {}
         withFrameNanos {}
-        amener(n, anime = !mouvementReduit, depth = depthToRestore)
+        val hidden = covered()
+        amener(n, anime = !mouvementReduit && !hidden, depth = depthToRestore)
+        onSettled()
+        // Sous l'image, l'allumage se jouerait sans être vu.
+        if (hidden) snapshotFlow { covered() }.first { !it }
         focus = n
         // La pause rythme l'allumage ; sans mouvement, il n'y a rien à rythmer.
         if (!mouvementReduit) delay(150)
