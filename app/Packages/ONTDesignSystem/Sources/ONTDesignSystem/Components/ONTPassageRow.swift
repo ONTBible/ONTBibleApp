@@ -74,6 +74,14 @@ public struct ONTPassageRow: View {
         }
     }
 
+    /// Le repli efface ʾ et ʿ : en tête de mot, ils restaient hors de la
+    /// surbrillance — « ʿ » puis « Ādāh » allumé.
+    private func startOfWord(_ start: String.Index) -> String.Index {
+        guard start > excerpt.startIndex else { return start }
+        let before = excerpt.index(before: start)
+        return "ʾʿ".contains(excerpt[before]) ? before : start
+    }
+
     /// Met la correspondance en évidence dans l'extrait.
     ///
     /// Par `SearchEngine.rangeOfMatch`, qui plie l'extrait caractère par
@@ -88,7 +96,7 @@ public struct ONTPassageRow: View {
 
         guard
             let found = SearchEngine.rangeOfMatch(needle, in: excerpt),
-            let lower = AttributedString.Index(found.lowerBound, within: text),
+            let lower = AttributedString.Index(startOfWord(found.lowerBound), within: text),
             let upper = AttributedString.Index(found.upperBound, within: text)
         else { return text }
 

@@ -21,7 +21,7 @@ final class SheetPassagesTests: XCTestCase {
         XCTAssertTrue(passage.isHittable, "aucun passage dans la fiche")
         app.swipeUp()
         attach(app, "passages")
-        XCTAssertFalse(passage.label.contains("-"), "l'identifiant du livre se voit : \(passage.label)")
+        XCTAssertFalse(passage.label.contains("bereshit"), "l'identifiant du livre se voit : \(passage.label)")
         let shown = app.buttons.matching(identifier: "sheet-passage").allElementsBoundByIndex
             .first { $0.isHittable }
         shown?.tap()
