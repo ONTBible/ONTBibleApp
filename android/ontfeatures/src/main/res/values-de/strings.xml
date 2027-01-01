@@ -196,6 +196,10 @@
     <string name="group_name">Gruppenname</string>
     <string name="create">Erstellen</string>
     <string name="close_tab">Tab schließen</string>
+    <string name="corpus">Korpus</string>
+    <string name="cards_to_show">Angezeigte Karten</string>
+    <string name="recents_huqqot_hint">Geöffnete Ḥuqqot erscheinen hier.</string>
+    <string name="choose_huqqah">Eine Ḥuqqah auswählen</string>
     <string name="new_tab">Neuer Tab</string>
     <string name="recents_hint">Suchergebnisse öffnen sich hier, neben deiner aktuellen Lektüre.</string>
     <string name="copy_reference">Stellenangabe kopieren</string>

@@ -59,6 +59,8 @@ import com.labibleont.ont.features.R
 internal fun BarreExpressiveDesGroupes(
     model: RecentsModel,
     nouvelOnglet: () -> Unit,
+    /** Ce que « + » ouvre, dit à voix haute : un onglet, ou le choix d'une ḥuqqah. */
+    newTabLabel: String,
     termine: () -> Unit,
     gererLesGroupes: () -> Unit,
     enSelection: Boolean,
@@ -90,7 +92,7 @@ internal fun BarreExpressiveDesGroupes(
         ) {
             if (!enSelection) {
                 IconButton(onClick = nouvelOnglet) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_tab))
+                    Icon(Icons.Filled.Add, contentDescription = newTabLabel)
                 }
             }
             Box {

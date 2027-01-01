@@ -196,6 +196,10 @@
     <string name="group_name">Group Name</string>
     <string name="create">Create</string>
     <string name="close_tab">Close Tab</string>
+    <string name="corpus">Corpus</string>
+    <string name="cards_to_show">Cards to show</string>
+    <string name="recents_huqqot_hint">The ḥuqqot you open appear here.</string>
+    <string name="choose_huqqah">Choose a ḥuqqah</string>
     <string name="new_tab">New Tab</string>
     <string name="recents_hint">Search results open here, alongside what you\'re reading.</string>
     <string name="copy_reference">Copy Reference</string>
