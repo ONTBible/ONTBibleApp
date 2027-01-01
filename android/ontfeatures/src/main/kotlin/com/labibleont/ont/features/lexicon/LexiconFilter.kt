@@ -296,6 +296,7 @@ private fun LexiconScope.label(): Int = when (this) {
     LexiconScope.WORDS -> R.string.lexicon_words
     LexiconScope.DIVINE_NAMES -> R.string.lexicon_divine_names
     LexiconScope.PERSONS -> R.string.lexicon_persons
+    LexiconScope.FIGURES -> R.string.lexicon_figures
     LexiconScope.PLACES -> R.string.lexicon_places
     LexiconScope.PEOPLES -> R.string.lexicon_peoples
     LexiconScope.MESSENGERS -> R.string.lexicon_messengers

@@ -329,6 +329,7 @@
     <string name="entry_not_on_device">此词条尚未在本设备上，将在下次同步时送达。</string>
     <string name="lexicon_divine_names">YHWH 之名</string>
     <string name="lexicon_persons">人物</string>
+    <string name="lexicon_figures">寓意人物</string>
     <string name="lexicon_places">地名</string>
     <string name="lexicon_peoples">民族</string>
     <string name="lexicon_messengers">使者</string>
@@ -369,6 +370,7 @@
     <string name="name_slavonic">以教会斯拉夫文书写的名字</string>
     <string name="language_slavonic">教会斯拉夫文</string>
     <string name="nature_person">人物</string>
+    <string name="nature_figure">寓意人物</string>
     <string name="nature_place">地名</string>
     <string name="nature_people">民族</string>
     <string name="nature_messenger">使者</string>

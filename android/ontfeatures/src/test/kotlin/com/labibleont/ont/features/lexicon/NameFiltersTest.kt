@@ -72,6 +72,14 @@ class NameFiltersTest {
     }
 
     @Test
+    fun `a figure of a parable has its own filter, apart from persons`() {
+        val sower = ShemEntry("semeur", "Semeur", natures = listOfNotNull(ShemNature.of("figure")))
+        val withFigure = LexiconIndex(emptyList(), listOf(noach, sower))
+        assertEquals(listOf("Semeur"), withFigure.rows(LexiconScope.FIGURES, "").map { it.title })
+        assertEquals(listOf("Noaḥ"), withFigure.rows(LexiconScope.PERSONS, "").map { it.title })
+    }
+
+    @Test
     fun `an empty name filter hides, Shemot never does`() {
         assertFalse(LexiconScope.MESSENGERS in index.scopes)
         assertTrue(LexiconScope.PLACES in index.scopes)
