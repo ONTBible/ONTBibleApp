@@ -1653,3 +1653,12 @@ rien ne soit créé.
 
 Rattrapage d'iOS (#1314) : aucune donnée ni texte neuf. Écarts voulus : pas de
 loupe sur la barre d'Android, et la carte reste sous la barre du haut.
+
+## 1er janvier 2027 — Android : revenir à un groupe retrouve son défilement (#1322) *(local)*
+
+La grille de chaque groupe, corpus et ḥuqqot à part, est gardée pour la séance ;
+le retour en haut ne joue que si le tri change ou si une carte passe en tête.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1323), affichage seulement.
