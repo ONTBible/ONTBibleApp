@@ -1992,9 +1992,10 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                 // de rang : le geste de la poignée n'est pas interrompu.
                 key(g.id) {
                 var menu by remember(g.id) { mutableStateOf(false) }
-                // Balayer un groupe vers la gauche le supprime (iOS #640) — jamais
-                // le principal.
+                // Balayer un groupe vers la gauche le supprime (iOS #640), vers la
+                // droite le renomme (iOS #1319) — jamais le principal.
                 val balayage = rememberSwipeToDismissBoxState()
+                val retour = rememberCoroutineScope()
                 SwipeToDismissBox(
                     modifier = Modifier
                         .onSizeChanged { hauteurs[g.id] = it.height }
@@ -2006,15 +2007,31 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                             }
                         },
                     state = balayage,
-                    onDismiss = { valeur -> if (valeur == SwipeToDismissBoxValue.EndToStart && !g.isMain) model.delete(g.id) },
-                    enableDismissFromStartToEnd = false,
+                    onDismiss = { valeur ->
+                        if (!g.isMain && valeur == SwipeToDismissBoxValue.EndToStart) model.delete(g.id)
+                        if (!g.isMain && valeur == SwipeToDismissBoxValue.StartToEnd) {
+                            renommer = g
+                            // La rangée reprend sa place : elle reste dans la liste.
+                            retour.launch { balayage.reset() }
+                        }
+                    },
+                    enableDismissFromStartToEnd = !g.isMain,
                     enableDismissFromEndToStart = !g.isMain,
                     backgroundContent = {
+                        val renames = balayage.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                        val colors = MaterialTheme.colorScheme
                         Box(
-                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp),
-                            contentAlignment = Alignment.CenterEnd,
+                            Modifier
+                                .fillMaxSize()
+                                .background(if (renames) colors.secondaryContainer else colors.error)
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = if (renames) Alignment.CenterStart else Alignment.CenterEnd,
                         ) {
-                            Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.onError)
+                            if (renames) {
+                                Icon(Icons.Filled.Edit, stringResource(R.string.rename), tint = colors.onSecondaryContainer)
+                            } else {
+                                Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = colors.onError)
+                            }
                         }
                     },
                 ) {
