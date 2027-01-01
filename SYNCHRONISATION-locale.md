@@ -1551,3 +1551,14 @@ Corpus / Ḥuqqot (#1286) attend l'avis de Gloire.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS ; les cartes restent sur l'appareil, sans synchronisation.
+
+## 1er janvier 2027 — Android : la carte épinglée en lecture porte son repère (#1294) *(local)*
+
+Le liseré ne regardait que la grille : une carte épinglée et active n'avait
+aucun repère. Sa capsule porte désormais un anneau doré, autour d'elle pour
+rester visible sur son fond clair, et se dit « En lecture ». Le sélecteur
+accroché en haut attend le sélecteur lui-même (#1286).
+
+### Pourquoi cette entrée est locale
+
+Correction d'affichage, sans format ni texte neuf.
