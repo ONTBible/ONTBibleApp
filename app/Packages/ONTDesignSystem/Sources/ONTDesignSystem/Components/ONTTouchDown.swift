@@ -48,7 +48,11 @@
             private weak var followed: UITouch?
 
             override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-                guard followed == nil, let touch = touches.first else { return }
+                let others = event.allTouches?.subtracting(touches) ?? []
+                // Un doigt de plus ne compte pas ; un doigt dont la fin s'est
+                // perdue, si.
+                if let followed, others.contains(followed) { return }
+                guard let touch = touches.first else { return }
                 followed = touch
                 onChange(true, touch.location(in: nil))
             }
