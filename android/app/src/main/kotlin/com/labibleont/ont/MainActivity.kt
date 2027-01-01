@@ -1530,7 +1530,7 @@ private fun Racine(
     val prepareBible: (ReadingTab) -> Unit = { tab ->
         lecture.ouvrir(tab.bookId, tab.chapterId)
         versetVise = tab.verse
-        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
+        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
         bibleGardeSaPage = true
     }
     LaunchedEffect(recents) {
@@ -2437,7 +2437,7 @@ private fun Racine(
                             } else {
                                 lecture.ouvrir(tab.bookId, tab.chapterId)
                                 versetVise = tab.verse
-                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
+                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
                                 focusVise = tab.verse != null
                                 onglet = Onglet.BIBLE
                                 ecran = Ecran.Lecture
