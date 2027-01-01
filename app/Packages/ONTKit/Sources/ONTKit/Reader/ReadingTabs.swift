@@ -122,6 +122,12 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
         order = (try? c.decodeIfPresent(ReadingTabOrder.self, forKey: .order)) ?? .lastOpened
     }
 
+    /// **La ḥuqqah en lecture** : la dernière ouverte. Rien à retenir de plus
+    /// que les dates, et la fermer désigne d'elle-même la précédente.
+    public var chuqqahInReading: ReadingTab? {
+        tabs.filter { $0.chuqqahId != nil }.max { $0.lastOpenedAt < $1.lastOpenedAt }
+    }
+
     public var activeTab: ReadingTab? {
         tabs.first { $0.id == activeTabId }
     }

@@ -398,7 +398,7 @@ public struct RecentsTab: View {
     /// il glisse de l'ancienne carte à la nouvelle (Gloire, 16/12/26).
     @ViewBuilder
     private func activeOutline(of group: ReadingTabGroup) -> some View {
-        if selection == nil, let active = group.activeTab, shelf.holds(active), dragging != active.id,
+        if selection == nil, let active = shelf.tabInReading(of: group), dragging != active.id,
             let frame = cardFrames[.tab(active.id)]
         {
             GeometryReader { page in
@@ -419,6 +419,8 @@ public struct RecentsTab: View {
             // sans lui, un cadre vide traversait seul l'écran au retour de la
             // lecture (film du 30/12/26, #1097).
             .ontApparition(gridTabs(group).firstIndex { $0.id == active.id } ?? 0)
+            // D'un côté à l'autre, c'est un autre liseré : il ne traverse pas.
+            .id(shelf)
         }
     }
 
@@ -598,7 +600,7 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
-            isActive: activeTabIds.contains(tab.id),
+            isActive: tabIdsInReading.contains(tab.id),
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
             showsActive: selection == nil,
@@ -1335,9 +1337,13 @@ public struct RecentsTab: View {
         selection = current
     }
 
-    /// L'onglet actif de chaque groupe — celui que la Bible reprend quand ce
-    /// groupe est le courant.
-    private var activeTabIds: Set<UUID> { Set(recents.tabs.groups.compactMap { $0.activeTab?.id }) }
+    /// Dans chaque groupe, l'onglet que la Bible reprend et la ḥuqqah en
+    /// lecture.
+    private var tabIdsInReading: Set<UUID> {
+        Set(recents.tabs.groups.flatMap { group in
+            RecentsShelf.allCases.compactMap { $0.tabInReading(of: group)?.id }
+        })
+    }
 
     /// Tous les onglets, groupe après groupe — une sélection les couvre tous.
     private var allTabs: [ReadingTab] { recents.tabs.groups.flatMap(\.tabs) }
@@ -1682,7 +1688,7 @@ struct TabCard: View {
     /// Le titre revient d'ailleurs — de l'ancienne place d'une carte qu'on
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
-    /// **L'onglet que la Bible reprend** : sa référence passe en or et en gras,
+    /// **L'onglet que la Bible reprend, ou la ḥuqqah en lecture** : sa référence passe en or et en gras,
     /// sous un livre plein, et la vignette porte un liseré doré de 2 pt.
     /// Le liseré, retiré le 11 décembre, revient fin le 16, avec le titre
     /// doré : les deux choix de Gloire, au sélecteur.
@@ -1790,7 +1796,7 @@ struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: tab.chuqqahId != nil ? "books.vertical" : isMarkedActive ? "book.fill" : "book")
+            Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
