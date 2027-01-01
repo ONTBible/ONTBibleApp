@@ -1813,6 +1813,10 @@ mod fiches_sans_hebreu {
         );
         assert_eq!(f.shem_natures, ["personne", "peuple", "lieu"]);
         assert_eq!(f.nature, None, "un Shem n'est ni un verbe ni un mot");
+        assert_eq!(
+            read_one("Semeur.md", "—\nNature : figure").shem_natures,
+            ["figure"]
+        );
         assert!(read_one("Kenaʿan.md", "3667 a · כְּנָעַן")
             .shem_natures
             .is_empty());
