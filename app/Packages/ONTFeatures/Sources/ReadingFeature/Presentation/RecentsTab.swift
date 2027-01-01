@@ -1733,7 +1733,10 @@ public struct RecentsTab: View {
             if let id = tab.chuqqahId {
                 PhotographedChuqqahPage(id: id, block: tab.verse, arrival: arrival)
             } else if let chapter = reading.chapter(book: tab.bookId, id: tab.chapterId) {
+                // Comme la page (`ChapterSwipe`) : le texte ne se renverse pas
+                // avec une interface hébraïque.
                 ChapterView(chapter: chapter, photographed: (tab.verse, tab.depth, arrival))
+                    .environment(\.layoutDirection, .leftToRight)
             }
         }
 
