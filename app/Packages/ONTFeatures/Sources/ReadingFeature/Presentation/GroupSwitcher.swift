@@ -134,6 +134,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// La largeur de toute la barre, boutons compris : de quoi borner la
     /// capsule au repos et élargie.
     @State private var barWidth: CGFloat = 0
+    /// Où tombe son milieu à l'écran, pour lire un toucher.
+    @State private var barMiddle: CGFloat = 0
     /// **La taille du verre**, distincte du grossissement des noms : au
     /// lâcher, chez Safari, le verre passe 6 % sous sa taille de repos et
     /// revient (369 → 211 → 225 px en 0,43 s, vidéo de 18 h 40), alors que les
@@ -207,6 +209,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .zIndex(1)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { barMiddle = $0 }
         // **36 pt du bord**, comme Safari (le `+` y est centré à 60 pt) :
         // à 16, la barre était plus large que la sienne.
         .padding(.horizontal, barInset)
@@ -251,29 +254,29 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private var capsule: some View {
-        GeometryReader { box in
-            let width = box.size.width
+        // **La capsule est une fenêtre, et rien n'est accroché à ses bords** :
+        // la rangée tient sur toute la barre, centrée comme elle. Posés depuis
+        // le bord, les noms sautaient de 40 pt quand le doigt reprenait la
+        // barre en pleine fermeture (film du 1/01/27).
+        let width = barWidth > 0 ? capsuleWidth : 0
+        return Color.clear.overlay {
             // **Tout découle de la position de la page** : les noms, la
             // pastille et la page avancent du même pas, qu'on les mène de la
             // barre ou de la page, sous le doigt comme dans l'élan (#1305).
             let center = rowCenter(at: pager.position)
-            let held = overscroll - center
+            let held = -center
             // À part, pour s'animer seul quand la rangée se centre ou se cale.
             let rest = isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - center)
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
             let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupLens
-            ZStack(alignment: .leading) {
-                row(measured: true, held: held)
-                    .offset(x: rest)
-                    .frame(width: width, height: box.size.height)
-                    // Autour du centre, où se tient la lentille : le nom choisi
-                    // y reste, et ses voisins s'écartent.
-                    .scaleEffect(lift, anchor: .center)
-            }
-            .frame(width: width, height: box.size.height, alignment: .leading)
-            .clipped()
+            row(measured: true, held: held)
+                .modifier(AnimatedShift(x: rest))
+                .frame(width: barWidth, height: height)
+                // Autour du centre, où se tient la lentille : le nom choisi
+                // y reste, et ses voisins s'écartent.
+                .scaleEffect(lift, anchor: .center)
             // Les voisins coupés en fondu aux bords, comme Safari.
             .mask(
                 LinearGradient(
@@ -289,11 +292,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // en être déjà sorti.
                 .overlay {
                     lensShape(selectedWidth: lensLabelWidth)
-                        .offset(x: rest)
+                        .modifier(AnimatedShift(x: rest))
                         .opacity(pager.isAttracted ? 1 : 0)
                         .blendMode(.destinationOut)
                 }
                 .compositingGroup()
+                .frame(width: width)
             )
             // **La lentille, fixe au centre**, hors du masque : un peu plus
             // haute que la capsule, du verre, et dessus la rangée elle-même,
@@ -302,15 +306,16 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // **Toujours là, gonflée ou dégonflée** : une vue retirée se
                 // fige dans son dernier état pendant sa sortie, et la copie des
                 // noms restait en arrière de la rangée — les noms se doublaient.
-                lens(width: width, held: held, rest: rest, selectedWidth: lensLabelWidth)
+                lens(held: held, rest: rest, selectedWidth: lensLabelWidth)
                     .allowsHitTesting(false)
             }
+            // Le doigt ne la prend que sur elle-même : au-delà, `+` et `✓`.
+            .frame(width: width, height: height)
             .contentShape(Capsule())
             // **En sélection aussi, on change de groupe** : la sélection
             // couvre plusieurs groupes et survit au passage de l'un à
             // l'autre, comme chez Safari (Gloire, 15/12/26).
-            .gesture(
-                gestures(rowStart: width / 2 + held + rest, capsule: box.frame(in: .global)))
+            .gesture(gestures(rowMiddle: held + overscroll + rest))
             // L'appui long passe la main au menu : le geste est alors annulé,
             // et `onEnded` ne vient jamais.
             .onChange(of: isTouching) { _, touching in
@@ -345,14 +350,13 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
     }
 
-    /// **La rangée, placée depuis le milieu de la capsule** : reprise en
-    /// pleine fermeture, la capsule annonce déjà sa largeur finale, et des
-    /// noms placés depuis son bord sautaient de 40 pt.
+    /// La rangée, placée depuis le milieu de la barre.
     private func row(measured: Bool, held: CGFloat) -> some View {
         labels(measured: measured)
             .fixedSize()
             .frame(width: 0, alignment: .leading)
             .offset(x: held)
+            .modifier(AnimatedShift(x: overscroll))
     }
 
     /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
@@ -426,7 +430,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// doigt, il gonfle et devient la lentille, fixe au centre ; au lâcher, il
     /// se dégonfle en rebondissant. Deux objets en fondu l'un dans l'autre —
     /// une pastille teintée, une lentille de verre — faisaient un cran.
-    private func lens(width: CGFloat, held: CGFloat, rest: CGFloat, selectedWidth: CGFloat) -> some View {
+    private func lens(held: CGFloat, rest: CGFloat, selectedWidth: CGFloat) -> some View {
         // **La lentille ne descend pas sous 112 pt** : chez Safari, elle fait
         // 335 px sur « 2 Tabs » et 418 px sur « Bokutachi » (×1,14 la
         // pastille) — vidéo de 18 h 58, le doigt immobile sur chacun. D'où,
@@ -436,16 +440,16 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             Color.clear
                 .modifier(LensGlass(size: glassSize(selectedWidth: selectedWidth)))
                 .animation(lensResize, value: pager.nearest)
-                .offset(x: rest)
+                .modifier(AnimatedShift(x: rest))
             // La rangée, au même grossissement que celle de fond, nette par
             // dessus le verre et découpée à sa forme.
             row(measured: false, held: held)
-                .offset(x: rest)
-                .frame(width: width, height: height)
+                .modifier(AnimatedShift(x: rest))
+                .frame(width: barWidth, height: height)
                 .scaleEffect(lift, anchor: .center)
-                .mask(lensShape(selectedWidth: selectedWidth).offset(x: rest))
+                .mask(lensShape(selectedWidth: selectedWidth).modifier(AnimatedShift(x: rest)))
         }
-        .frame(width: width, height: height)
+        .frame(width: barWidth, height: height)
     }
 
     private func glassSize(selectedWidth: CGFloat) -> CGSize {
@@ -518,7 +522,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// se mesure toujours depuis la gauche de l'écran.
     private var readingDirection: CGFloat { layoutDirection == .rightToLeft ? -1 : 1 }
 
-    private func gestures(rowStart: CGFloat, capsule: CGRect) -> some Gesture {
+    private func gestures(rowMiddle: CGFloat) -> some Gesture {
         // **Mesuré dans l'espace de l'écran.** La capsule s'élargit vers la
         // gauche pendant le geste : lu dans son propre repère, le doigt
         // semblait avancer de toute cette marge, et la sélection partait à
@@ -580,8 +584,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 } else {
                     // Un toucher : le groupe touché, ou, si c'est déjà le
                     // courant, l'écran qui gère les groupes, comme Safari.
-                    let start = layoutDirection == .rightToLeft ? capsule.maxX : capsule.minX
-                    let touched = nearestGroup(to: readingDirection * (value.location.x - start) - rowStart)
+                    let touched = nearestGroup(to: readingDirection * (value.location.x - barMiddle) - rowMiddle)
                     // **En 0,32 s, sans dépassement** — mesuré chez Safari
                     // (1,20 → 1,52 s).
                     let isAlreadyThere = pager.landed == touched && pager.heading == touched
@@ -774,6 +777,20 @@ struct GroupRowLayout {
 
 /// Les mesures de la barre des groupes, hors du type générique : un type
 /// générique ne porte pas de constante statique stockée.
+/// **Un décalage que le doigt n'interrompt pas.** Sous un simple `offset`, la
+/// position des noms est une seule valeur : le doigt, qui la change sans
+/// animation, coupait net le ressort qui les menait au centre.
+private struct AnimatedShift: ViewModifier, @MainActor Animatable {
+    var x: CGFloat
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func body(content: Content) -> some View { content.offset(x: x) }
+}
+
 /// Le verre de la lentille, **redessiné à chaque largeur du ressort** : posé
 /// sur un cadre que SwiftUI anime seul, il sautait à sa largeur finale pendant
 /// que la découpe du texte, elle, s'animait.
