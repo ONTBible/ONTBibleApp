@@ -212,7 +212,9 @@
     <string name="rename_group">Tabgruppe umbenennen</string>
     <string name="sort_by">Tabs sortieren nach</string>
     <string name="canon_order">Kanonische Reihenfolge</string>
-    <string name="opening_order">Reihenfolge des Öffnens</string>
+    <string name="last_opened">Zuletzt geöffnet</string>
+    <string name="date_added">Hinzugefügt am</string>
+    <string name="manual_order">Manuell</string>
     <string name="done">Fertig</string>
     <string name="move">Bewegen</string>
     <string name="selection_count">Ausgewählt: %1$d</string>

@@ -23,10 +23,29 @@ public data class ReadingTab(
     val openedAt: Long,
     /** Épinglé : « fermer les autres » l'épargne (iOS #636). */
     val isPinned: Boolean = false,
-)
+    /**
+     * La dernière fois qu'on y est entré. Nul : jamais rouvert depuis
+     * [openedAt], ou un fichier d'avant ce tri (#1270).
+     */
+    val reopenedAt: Long? = null,
+) {
+    val lastOpenedAt: Long get() = reopenedAt ?: openedAt
+}
 
-/** Les deux tris de « Trier par » (iOS #636). */
-public enum class ReadingTabOrder { CANON, RECENTLY_OPENED }
+/** L'ordre dans lequel « Trier par » range les onglets, **et les garde** (#1270). */
+public enum class ReadingTabOrder {
+    /** Le dernier où l'on est entré en premier. */
+    LAST_OPENED,
+
+    /** La carte créée le plus récemment en premier, rouverte depuis ou non. */
+    DATE_ADDED,
+
+    /** L'ordre des livres du corpus, puis des unités, puis des versets. */
+    CANON,
+
+    /** L'ordre du lecteur : celui où il a posé ses cartes à la main. */
+    MANUAL,
+}
 
 public data class ReadingTabGroup(
     val id: String = UUID.randomUUID().toString(),
@@ -34,10 +53,42 @@ public data class ReadingTabGroup(
     val tabs: List<ReadingTab> = emptyList(),
     val activeTabId: String? = null,
     val createdAt: Long,
+    /**
+     * Le tri que le groupe garde — « Dernière ouverture » tant que le lecteur
+     * n'en a pas choisi un autre (Gloire, 1/01/27).
+     */
+    val order: ReadingTabOrder = ReadingTabOrder.LAST_OPENED,
 ) {
     /** Le principal est le seul au nom vide. */
     val isMain: Boolean get() = name.isEmpty()
     val activeTab: ReadingTab? get() = tabs.firstOrNull { it.id == activeTabId }
+
+    /**
+     * La lecture appelle ceci à chaque verset : tant que la carte est déjà la
+     * dernière ouverte, rien ne change, donc rien ne s'enregistre.
+     */
+    internal fun markOpened(tabId: String, now: Long): ReadingTabGroup {
+        val opened = tabs.firstOrNull { it.id == tabId }?.lastOpenedAt ?: return this
+        val latestOther = tabs.filter { it.id != tabId }.maxOfOrNull { it.lastOpenedAt } ?: return this
+        if (opened > latestOther) return this
+        return copy(tabs = tabs.map { if (it.id == tabId) it.copy(reopenedAt = now) else it })
+    }
+
+    internal fun sorted(bookRank: Map<String, Int>): ReadingTabGroup {
+        val comparator: Comparator<ReadingTab> = when (order) {
+            ReadingTabOrder.MANUAL -> return this
+            ReadingTabOrder.LAST_OPENED -> compareByDescending { it.lastOpenedAt }
+            ReadingTabOrder.DATE_ADDED -> compareByDescending { it.openedAt }
+            ReadingTabOrder.CANON -> {
+                // Sans la place des livres, trier mélangerait tout.
+                if (bookRank.isEmpty()) return this
+                compareBy<ReadingTab> { bookRank[it.bookId] ?: Int.MAX_VALUE }
+                    .then { a, b -> naturalCompare(a.chapterId, b.chapterId) }
+                    .thenBy { it.verse ?: 0 }
+            }
+        }
+        return copy(tabs = tabs.sortedWith(comparator))
+    }
 }
 
 public class ReadingTabs private constructor(
@@ -61,11 +112,13 @@ public class ReadingTabs private constructor(
         val actif = current.activeTab ?: return open(bookId, chapterId, verse, now).first
         return withCurrent { g ->
             g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse) else it })
+                .markOpened(actif.id, now)
         }
     }
 
-    public fun activate(tabId: String): ReadingTabs =
-        if (current.tabs.none { it.id == tabId }) this else withCurrent { it.copy(activeTabId = tabId) }
+    public fun activate(tabId: String, now: Long): ReadingTabs =
+        if (current.tabs.none { it.id == tabId }) this
+        else withCurrent { it.copy(activeTabId = tabId).markOpened(tabId, now) }
 
     public fun close(tabId: String): ReadingTabs {
         val g = current
@@ -148,20 +201,28 @@ public class ReadingTabs private constructor(
         val t = g.tabs.indexOfFirst { it.id == tabId }
         if (t < 0) return this to null
         val o = g.tabs[t]
-        val copie = ReadingTab(bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now)
+        val copie = ReadingTab(
+            bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now,
+            reopenedAt = o.lastOpenedAt,
+        )
         val tabs = g.tabs.toMutableList().apply { add(t + 1, copie) }
         return withCurrent { it.copy(tabs = tabs) } to copie.id
     }
 
-    /** Glisser-déposer : la destination se compte **après** le retrait. */
+    /**
+     * Glisser-déposer : la destination se compte **après** le retrait. Ranger à
+     * la main met fin au tri ; reposer la carte à sa place ne range rien.
+     */
     public fun move(tabId: String, to: Int): ReadingTabs {
         val g = current
         val t = g.tabs.indexOfFirst { it.id == tabId }
         if (t < 0) return this
         val tabs = g.tabs.toMutableList()
         val tab = tabs.removeAt(t)
-        tabs.add(to.coerceIn(0, tabs.size), tab)
-        return withCurrent { it.copy(tabs = tabs) }
+        val place = to.coerceIn(0, tabs.size)
+        if (place == t) return this
+        tabs.add(place, tab)
+        return withCurrent { it.copy(tabs = tabs, order = ReadingTabOrder.MANUAL) }
     }
 
     /**
@@ -181,16 +242,15 @@ public class ReadingTabs private constructor(
         }
     }
 
-    /** « Trier par » : le canon (livre, unité en ordre naturel, verset), ou l'ouverture la plus récente. */
-    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): ReadingTabs {
-        val tri: Comparator<ReadingTab> = when (by) {
-            ReadingTabOrder.RECENTLY_OPENED -> compareByDescending { it.openedAt }
-            ReadingTabOrder.CANON -> compareBy<ReadingTab> { bookRank[it.bookId] ?: Int.MAX_VALUE }
-                .then { a, b -> naturalCompare(a.chapterId, b.chapterId) }
-                .thenBy { it.verse ?: 0 }
-        }
-        return withCurrent { it.copy(tabs = it.tabs.sortedWith(tri)) }
-    }
+    /**
+     * Trier le groupe courant, **et garder ce tri**. [bookRank] donne la place
+     * de chaque livre dans le corpus ; un livre inconnu passe après les autres.
+     */
+    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): ReadingTabs =
+        withCurrent { it.copy(order = by).sorted(bookRank) }
+
+    /** Chaque groupe trié le reste, quoi qu'on y ait ouvert ou déplacé. */
+    public fun keepSorted(bookRank: Map<String, Int>): ReadingTabs = mapGroups { it.sorted(bookRank) }
 
     /**
      * Réordonne les groupes, à la façon de `List.onMove` : la destination se

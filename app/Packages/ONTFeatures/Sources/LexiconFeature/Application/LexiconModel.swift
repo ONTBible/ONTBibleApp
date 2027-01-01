@@ -194,6 +194,7 @@ public final class LexiconModel {
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
         case divineNames = "Noms de YHWH"  // ne se traduit pas : identifiant
         case persons = "Personnes"  // ne se traduit pas : identifiant, le libellé est `label`
+        case figures = "Figures"  // ne se traduit pas : identifiant, le libellé est `label`
         case places = "Lieux"  // ne se traduit pas : identifiant, le libellé est `label`
         case peoples = "Peuples"  // ne se traduit pas : identifiant, le libellé est `label`
         case messengers = "Messagers"  // ne se traduit pas : identifiant, le libellé est `label`
@@ -210,6 +211,7 @@ public final class LexiconModel {
             case .words: String(localized: "Mots")
             case .divineNames: String(localized: "Noms de YHWH")
             case .persons: String(localized: "Personnes")
+            case .figures: String(localized: "Figures")
             case .places: String(localized: "Lieux")
             case .peoples: String(localized: "Peuples")
             case .messengers: String(localized: "Messagers")
@@ -234,7 +236,8 @@ public final class LexiconModel {
             switch self {
             case .all: nil
             case .tagged, .fixed, .verbs, .words: .words
-            case .shemot, .divineNames, .persons, .places, .peoples, .messengers, .foreignGods:
+            case .shemot, .divineNames, .persons, .figures, .places, .peoples, .messengers,
+                .foreignGods:
                 .names
             }
         }
@@ -253,7 +256,7 @@ public final class LexiconModel {
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
         // devoir aller chercher le tout ». Suivent les trois espèces. Le
         // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064). Le
-        // 30/12/26, les noms se partagent en six sortes (#1109) : la feuille
+        // 30/12/26, les noms se partagent en sortes (#1109) : la feuille
         // les réunit sous leur titre, et les mots sous le leur.
     }
 

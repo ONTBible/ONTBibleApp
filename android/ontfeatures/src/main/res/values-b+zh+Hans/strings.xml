@@ -210,7 +210,9 @@
     <string name="rename_group">重命名标签页组</string>
     <string name="sort_by">排列方式</string>
     <string name="canon_order">正典顺序</string>
-    <string name="opening_order">打开顺序</string>
+    <string name="last_opened">最近打开</string>
+    <string name="date_added">添加日期</string>
+    <string name="manual_order">手动</string>
     <string name="done">完成</string>
     <string name="move">移动</string>
     <string name="selection_count">已选择：%1$d</string>

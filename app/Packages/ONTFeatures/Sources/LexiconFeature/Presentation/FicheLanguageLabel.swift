@@ -43,6 +43,7 @@ enum FicheLanguageLabel {
         return natures.map { nature in
             switch nature {
             case .person: String(localized: "Personne")
+            case .figure: String(localized: "Figure")
             case .place: String(localized: "Lieu")
             case .people: String(localized: "Peuple")
             case .messenger: String(localized: "Messager")

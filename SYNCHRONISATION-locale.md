@@ -1481,3 +1481,22 @@ rien ne l'en sépare (`LexiconBodyGap`).
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'une forme d'iOS : ni format, ni route, ni texte.
+
+## 1er janvier 2027 — Android : Récents garde son tri, groupe par groupe (#1270) *(local)*
+
+Quatre tris avec une coche, comme iOS : « Dernière ouverture » par défaut (aussi
+pour un `recents.json` d'avant), « Date d'ajout », « Ordre du canon »,
+« Manuel » dès qu'une carte est déplacée. `recents.json` gagne `order` et
+`reopenedAt`, sous les noms d'iOS.
+
+Propre à Android : la grille reste accrochée à la clé de sa première carte. Un
+tri choisi, ou une carte passée en tête, la ramène donc en haut, sans quoi les
+nouvelles premières sont hors champ.
+
+La chaîne « Ordre d'ouverture » quitte `Localizable.xcstrings` et
+`interface-strings.json` ensemble, comme iOS l'a demandé.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS ; le fichier reste sur l'appareil, sans
+synchronisation.

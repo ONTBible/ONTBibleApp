@@ -85,6 +85,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.PushPin
@@ -553,16 +556,29 @@ private fun MenuOptions(ouvert: Boolean, fermer: () -> Unit, ui: RecentsUi, mode
         )
     }
     // « Trier par › » : le sous-menu d'iOS, en second menu sur Android.
-    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.canon_order)) },
-            leadingIcon = { Icon(Icons.Outlined.Book, null) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.opening_order)) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
-        )
+    MenuTri(ouvert && tri, model) { tri = false; fermer() }
+}
+
+/** « Trier par › », le même dans les deux menus. La coche dit le tri que le groupe garde (#1270). */
+@Composable
+private fun MenuTri(ouvert: Boolean, model: RecentsModel, fermer: () -> Unit) {
+    val choices = listOf(
+        Triple(ReadingTabOrder.LAST_OPENED, R.string.last_opened, Icons.Outlined.Schedule),
+        Triple(ReadingTabOrder.DATE_ADDED, R.string.date_added, Icons.Outlined.CalendarToday),
+        Triple(ReadingTabOrder.CANON, R.string.canon_order, Icons.Outlined.Book),
+        Triple(ReadingTabOrder.MANUAL, R.string.manual_order, Icons.Outlined.PanTool),
+    )
+    DropdownMenu(expanded = ouvert, onDismissRequest = fermer) {
+        for ((order, label, icon) in choices) {
+            val kept = model.current.order == order
+            DropdownMenuItem(
+                text = { Text(stringResource(label)) },
+                leadingIcon = { Icon(icon, null) },
+                trailingIcon = if (kept) { { Icon(Icons.Filled.Check, null) } } else null,
+                modifier = Modifier.semantics { selected = kept },
+                onClick = { fermer(); model.arrange(order) },
+            )
+        }
     }
 }
 
@@ -604,7 +620,7 @@ private fun MenuDeplacer(ouvert: Boolean, fermer: () -> Unit, ids: Set<String>, 
 /**
  * Récents — les onglets de lecture, en miniatures de page (iOS #636).
  *
- * Une grille dans l'ordre d'ouverture, les épinglés en pastilles au-dessus, la
+ * Une grille dans l'ordre que le groupe garde, les épinglés en pastilles au-dessus, la
  * carte « + » hors sélection. Toucher une carte : la surface couleur de page
  * grandit jusqu'à l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
  */
@@ -640,6 +656,8 @@ public fun RecentsTab(
     val indexCourant = groupes.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0)
     val cadresDePage = remember { mutableStateMapOf<String, Rect>() }
     val cadresDeGrille = remember { mutableStateMapOf<String, Rect>() }
+    val bookRank = ctx.rangDesLivres()
+    LaunchedEffect(bookRank) { model.bookRank = bookRank }
     // La position fractionnaire des pages : la barre la tire pendant un
     // défilement ; sinon elle rejoint le groupe courant sur le ressort des pages.
     val position = remember { Animatable(indexCourant.toFloat()) }
@@ -843,6 +861,21 @@ public fun RecentsTab(
         val repere = remember { RepereDePage() }
         val etatDeGrille = rememberLazyGridState()
         SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
+        // **Un tri choisi, ou une carte passée en tête, se voit depuis le haut.**
+        // La grille reste sinon accrochée à son ancienne première carte, et les
+        // nouvelles sont au-dessus, hors champ.
+        val firstId = grille.firstOrNull()?.id
+        var seen by remember { mutableStateOf(groupe.order to firstId) }
+        LaunchedEffect(groupe.order, firstId) {
+            val (seenOrder, seenFirstId) = seen
+            seen = groupe.order to firstId
+            val chosen = groupe.order != seenOrder
+            val reopened = groupe.order == ReadingTabOrder.LAST_OPENED && firstId != seenFirstId
+            // Pas pendant qu'on porte une carte : la grille partirait sous le doigt.
+            if ((chosen || reopened) && groupe.order != ReadingTabOrder.MANUAL && glisser.tenue == null) {
+                etatDeGrille.scrollToItem(0)
+            }
+        }
         // Un ordre filtré ou en sélection ne se réarrange pas (iOS `canReorder`).
         val peutGlisser = estCourant && selection == null && !ui.searchingTabs && filtre.isBlank()
         CompositionLocalProvider(LocalRepereDePage provides repere) {
@@ -1990,17 +2023,7 @@ private fun MenuDeLaCapsule(
             },
         )
     }
-    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.canon_order)) },
-            leadingIcon = { Icon(Icons.Outlined.Book, null) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.opening_order)) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
-        )
-    }
+    MenuTri(ouvert && tri, model) { tri = false; fermer() }
 }
 
 /**
