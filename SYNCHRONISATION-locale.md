@@ -1544,7 +1544,7 @@ Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280
 
 Comme iOS : une carte par ḥuqqah et par groupe, qui retient le bloc en haut de
 la page et y rouvre ; jamais la carte active, donc pas de « Mettre en
-lecture ». Rangée dans `recents.json` sous le livre `chuqqot`, le bloc dans
+lecture » ; elle ne se duplique pas non plus (#1290). Rangée dans `recents.json` sous le livre `chuqqot`, le bloc dans
 `verse`. La carte montre le début du texte à partir de ce bloc ; le sélecteur
 Corpus / Ḥuqqot (#1286) attend l'avis de Gloire.
 

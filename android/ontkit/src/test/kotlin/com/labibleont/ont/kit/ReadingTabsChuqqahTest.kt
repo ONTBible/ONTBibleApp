@@ -57,6 +57,12 @@ class ReadingTabsChuqqahTest {
     }
 
     @Test
+    fun `elle ne se duplique pas`() {
+        val (tabs, _, card) = chapterThenHuqqah()
+        assertEquals(tabs to null, tabs.duplicate(card, 9))
+    }
+
+    @Test
     fun `rouvrir ne la double pas, si elle a ete relue entre temps`() {
         val (tabs, _, card) = chapterThenHuqqah()
         val closed = tabs.close(card)

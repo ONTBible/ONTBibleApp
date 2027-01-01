@@ -1269,11 +1269,13 @@ private fun MenuDeCarte(
             leadingIcon = { Icon(if (tab.isPinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, null) },
             onClick = { fermerMenu(); model.setPinned(tab.id, !tab.isPinned) },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.duplicate)) },
-            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
-            onClick = { fermerMenu(); model.duplicate(tab.id) },
-        )
+        if (tab.canBeDuplicated) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.duplicate)) },
+                leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+                onClick = { fermerMenu(); model.duplicate(tab.id) },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.select_tabs)) },
             leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },

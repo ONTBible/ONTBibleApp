@@ -40,6 +40,9 @@ public data class ReadingTab(
     /** La ḥuqqah que cette carte tient, ou `null` pour un passage de la Bible. */
     val chuqqahId: String? get() = chapterId.takeIf { bookId == CHUQQOT_SHELF }
 
+    /** Faux pour une ḥuqqah : elle n'a qu'une carte par groupe (iOS #1290). */
+    val canBeDuplicated: Boolean get() = chuqqahId == null
+
     /** La Bible ne reprend qu'un chapitre : une ḥuqqah n'est jamais la carte active. */
     internal val canBeActive: Boolean get() = chuqqahId == null
 }
@@ -243,6 +246,7 @@ public class ReadingTabs private constructor(
         val t = g.tabs.indexOfFirst { it.id == tabId }
         if (t < 0) return this to null
         val o = g.tabs[t]
+        if (!o.canBeDuplicated) return this to null
         val copie = ReadingTab(
             bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now,
             reopenedAt = o.lastOpenedAt, depth = o.depth,
