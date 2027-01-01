@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,6 +11,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.ColumnScope
 import android.content.ClipData
@@ -154,6 +158,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.boundsInRoot
@@ -181,6 +186,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -208,12 +214,14 @@ import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingFont
+import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
 import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.RecentsShelf
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
@@ -682,6 +690,8 @@ public fun RecentsTab(
     ctx: RecentsContexte,
     /** L'unité d'une carte, pour sa page — `null` tant qu'elle n'est pas lue. */
     uniteDe: (ReadingTab) -> Chapter?,
+    /** Les réglages de lecture : la photo d'une carte est la page telle qu'on la lit. */
+    preferences: ReadingPreferences,
     /** Le filtre du champ de l'onglet (en attendant la recherche dans les onglets, R4). */
     filtre: String,
     onFiltre: (String) -> Unit,
@@ -746,7 +756,11 @@ public fun RecentsTab(
     val actifs = groupes.flatMap { g -> RecentsShelf.entries.mapNotNull { it.tabInReading(g)?.id } }.toSet()
 
     val cadres = remember { mutableStateMapOf<String, Rect>() }
-    var ouverture by remember { mutableStateOf<Pair<Rect, () -> Unit>?>(null) }
+    var ouverture by remember { mutableStateOf<Opening?>(null) }
+    val context = LocalContext.current
+    val pictures = remember { CardPictures(File(context.cacheDir, "RecentCards")) }
+    // Les cartes fermées depuis la dernière visite laissent leur photo.
+    LaunchedEffect(model.tabs) { pictures.forget(groupes.flatMap { g -> g.tabs.map { it.id } }.toSet()) }
 
     // ## Le glisser-déposer des cartes (iOS `beginDragging`, `moveHeldCard`,
     // `autoscrollIfNeeded`, `dropHeldCard`).
@@ -867,7 +881,8 @@ public fun RecentsTab(
             atterrir()
             return
         }
-        ouverture = depuis to atterrir
+        // La carte qui s'ouvre fait grandir sa propre image.
+        ouverture = Opening(depuis, pictures.fullSize(cle), atterrir)
     }
 
     fun toucher(tab: ReadingTab) {
@@ -1030,6 +1045,7 @@ public fun RecentsTab(
                                 livre = ctx.livreDe(tab.bookId),
                                 chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 unite = uniteDe(tab),
+                                pictures = pictures,
                                 francaisRecu = ctx.francaisRecu,
                                 // En sélection, le repère de l'onglet actif disparaît.
                                 active = selection == null && tab.id in actifs,
@@ -1105,6 +1121,18 @@ public fun RecentsTab(
     }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { cadres["ecran"] = it.boundsInRoot() }) {
+        // Sous tout le reste : celles qu'on regarde d'abord.
+        val current = model.current.tabs
+        CardPhotographer(
+            pictures = pictures,
+            tabs = current.filter(shelf::holds) + current.filterNot(shelf::holds),
+            appearance = "$preferences|$theme|${LocalDensity.current.fontScale}|${ctx.francaisRecu}|${ctx.nommage}",
+            preferences = preferences,
+            chapterOf = uniteDe,
+            bookOf = ctx.livreDe,
+            chuqqahOf = ctx.chuqqahDe,
+            isBusy = { ouverture != null || glisser.tenue != null || defilement },
+        )
         Column(Modifier.fillMaxSize()) {
             // ## Les pages des groupes, côte à côte : seules celles qui
             // touchent l'écran sont composées ; seule la courante répond.
@@ -1207,18 +1235,22 @@ public fun RecentsTab(
                     .size(with(densite) { glisser.taille.width.toDp() }, with(densite) { glisser.taille.height.toDp() })
                     .shadow(18.dp, forme)
                     .clip(forme)
-                    .background(ONTColors.background(theme))
-                    .padding(12.dp),
+                    .background(ONTColors.background(theme)),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), tab.chuqqahId?.let(ctx.chuqqahDe), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                val face = pictures.cached(tab.id)
+                if (face != null) {
+                    Image(face, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                } else {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), tab.chuqqahId?.let(ctx.chuqqahDe), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                    }
                 }
             }
         }
 
-        ouverture?.let { (depuis, atterrir) ->
-            SurfaceQuiSOuvre(depuis, cadres["ecran"], ONTColors.background(theme)) {
-                atterrir()
+        ouverture?.let { opening ->
+            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture) {
+                opening.land()
                 portee.launch {
                     delay(250)
                     ouverture = null
@@ -1382,6 +1414,7 @@ private fun Carte(
     livre: BookOutline?,
     chuqqah: Chuqqah?,
     unite: Chapter?,
+    pictures: CardPictures,
     francaisRecu: Boolean,
     active: Boolean,
     choisie: Boolean?,
@@ -1446,6 +1479,8 @@ private fun Carte(
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
     val echelle = remember { Animatable(1f) }
+    // La photo de la page ; tant qu'elle manque, la miniature du texte.
+    val photo by produceState(pictures.cached(tab.id), tab.id, pictures.version) { value = pictures.face(tab.id) }
     LaunchedEffect(souleve) { echelle.animateTo(if (souleve) 1.05f else 1f, spring(dampingRatio = 0.8f)) }
 
     Column(
@@ -1515,7 +1550,7 @@ private fun Carte(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.72f)
+                    .aspectRatio(CARD_RATIO)
                     .onGloballyPositioned { c ->
                         reperePage.coordonnees?.takeIf { it.isAttached }?.let { onCadreDePage(it.localBoundingBoxOf(c)) }
                         coordonneesDeFace = c
@@ -1568,17 +1603,24 @@ private fun Carte(
                         if (active) stateDescription = enLecture
                         customActions = listOf(CustomAccessibilityAction(fermerLibelle) { onFermer(); true })
                     }
-                    .padding(12.dp),
+                    .padding(if (photo == null) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ContenuDeLaPage(tab, livre, chuqqah, unite, francaisRecu, choisie)
+                val picture = photo
+                if (picture == null) {
+                    ContenuDeLaPage(tab, livre, chuqqah, unite, francaisRecu, choisie)
+                } else {
+                    Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                }
             }
             if (choisie != null) {
                 Icon(
                     if (choisie) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                     contentDescription = null,
                     tint = if (choisie) or else ONTColors.inkSoft(theme),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp),
+                    // Sur la photo d'une page, un fond garde le rond lisible.
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .background(ONTColors.background(theme), CircleShape).size(24.dp),
                 )
             }
             menu(menuOuvert) { menuOuvert = false }
@@ -1596,28 +1638,53 @@ private fun Carte(
             }
             Icon(icon, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
-            Text(
-                tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
-                    ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
-                    ?: tab.bookId,
-                // **En Jost, l'exception voulue** à l'hébreu en Literata
-                // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
-                // « remets en Jost dans la tab Récents les noms des livres ».
-                // Une carte se repère, elle ne se lit pas. La Jost complétée
-                // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
-                // ni ḥ.
-                style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
-                color = if (active) or else ONTColors.ink(theme),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (tab.chuqqahId == null) {
-                Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+            // Aux grandes tailles, l'adresse passe sous le nom, qui ne se coupe
+            // plus ; un titre de ḥuqqah prend deux lignes (iOS #1304).
+            val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+            val name: @Composable (Modifier) -> Unit = { place ->
+                Text(
+                    tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                        ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
+                        ?: tab.bookId,
+                    // **En Jost, l'exception voulue** à l'hébreu en Literata
+                    // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
+                    // « remets en Jost dans la tab Récents les noms des livres ».
+                    // Une carte se repère, elle ne se lit pas. La Jost complétée
+                    // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
+                    // ni ḥ.
+                    style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
+                    color = if (active) or else ONTColors.ink(theme),
+                    maxLines = if (largeText && tab.chuqqahId != null) 2 else 1,
+                    // Un nom seul sur sa ligne et encore trop long rétrécit un peu.
+                    autoSize = if (largeText && tab.chuqqahId == null) {
+                        TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+                    } else {
+                        null
+                    },
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = place,
+                )
+            }
+            val address: @Composable () -> Unit = {
+                if (tab.chuqqahId == null) {
+                    Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+                }
+            }
+            if (largeText) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    name(Modifier)
+                    address()
+                }
+            } else {
+                name(Modifier.weight(1f, fill = false))
+                address()
             }
         }
     }
 }
+
+/** À partir de cette échelle de texte, la légende d'une carte se met sur deux lignes. */
+private const val LARGE_TEXT_SCALE = 1.3f
 
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable
@@ -2004,6 +2071,9 @@ private fun Modifier.combinedClickableSiPossible(actif: Boolean, onClick: () -> 
     if (actif) this.combinedClickable(onClick = onClick, onLongClick = onLongClick) else this
 
 /** Une carte qui part : la copie animée, hors de la grille. */
+/** Une carte qui s'ouvre : d'où elle part, son image, et ce qu'on fait à l'arrivée. */
+private class Opening(val from: Rect, val picture: PagePicture?, val land: () -> Unit)
+
 private class Fantome(val tab: ReadingTab, val cadre: Rect, val decalage: Float)
 
 /** La cascade d'apparition : chaque carte un peu après la précédente. */
@@ -2072,7 +2142,13 @@ private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit
 
 /** La surface couleur de page qui grandit de la carte jusqu'à l'écran. */
 @Composable
-private fun SurfaceQuiSOuvre(depuis: Rect, ecran: Rect?, couleur: androidx.compose.ui.graphics.Color, arrivee: () -> Unit) {
+private fun SurfaceQuiSOuvre(
+    depuis: Rect,
+    ecran: Rect?,
+    couleur: androidx.compose.ui.graphics.Color,
+    picture: PagePicture?,
+    arrivee: () -> Unit,
+) {
     val cible = ecran ?: return
     val densite = LocalDensity.current
     val avance = remember { Animatable(0f) }
@@ -2089,9 +2165,20 @@ private fun SurfaceQuiSOuvre(depuis: Rect, ecran: Rect?, couleur: androidx.compo
             Modifier
                 .offset { IntOffset(gauche.roundToInt(), haut.roundToInt()) }
                 .width(mix(depuis.width, cible.width).toDp())
-                .heightIn(min = mix(depuis.height, cible.height).toDp())
+                .height(mix(depuis.height, cible.height).toDp())
                 .clip(RoundedCornerShape((ONTRadius.card.value * (1f - a)).dp))
-                .background(couleur),
+                .background(couleur)
+                // L'image part de la coupe de la carte et rejoint le haut de la page.
+                .drawWithContent {
+                    val page = picture ?: return@drawWithContent
+                    val scale = size.width / page.image.width
+                    val hidden = page.headroomShare * size.width * (1f - a)
+                    drawImage(
+                        page.image,
+                        dstOffset = IntOffset(0, -hidden.roundToInt()),
+                        dstSize = IntSize(size.width.roundToInt(), (page.image.height * scale).roundToInt()),
+                    )
+                },
         )
     }
 }

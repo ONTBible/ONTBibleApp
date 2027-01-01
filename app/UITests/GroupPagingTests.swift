@@ -120,7 +120,7 @@ final class GroupPagingTests: XCTestCase {
         swipe(app, from: 0.9, to: 0.2)
         XCTAssertTrue(waits(for: "Matin", in: app))
         sleep(1)
-        for (end, label) in [(0.6, "tiers"), (0.35, "deux tiers")] {
+        for (end, label) in [(0.6, "tiers"), (0.3, "avant le cran"), (0.08, "attiré")] {
             let shot = expectation(description: label)
             DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) {
                 let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

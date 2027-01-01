@@ -1577,3 +1577,24 @@ sélecteur est hors de la grille : le titre se replie dans la barre, lui reste. 
 
 Rattrapage d'iOS ; les textes viennent de son catalogue, rien ne change de
 format.
+
+## 1er janvier 2027 — Android : le nom du livre n'est plus coupé aux grandes tailles (#1304) *(local)*
+
+À partir de 1,3 fois la taille de texte, sous une carte de Récents, le nom a sa
+ligne et « 7 : 17 » passe dessous ; un nom encore trop long rétrécit un peu, un
+titre de ḥuqqah prend deux lignes. Rien ne change en dessous.
+
+### Pourquoi cette entrée est locale
+
+Affichage seulement ; iOS fait la même correction de son côté.
+
+## 1er janvier 2027 — Android : la carte de Récents est la page en petit (#1274) *(local)*
+
+La vraie page est composée derrière Récents, sans être dessinée, et enregistrée
+en image : une par carte, dans le cache, reprise quand la place, les réglages ou
+le thème changent. Introductions et ḥuqqot comprises. La carte qui s'ouvre fait
+grandir cette même image. Un téléphone couché ne photographie pas (#1299).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les images sont un cache de l'appareil.

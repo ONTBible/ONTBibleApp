@@ -43,23 +43,39 @@ public enum GroupPaging {
     /// Environ 280 points par seconde sur un iPhone.
     static let flick: Double = 0.7
     /// Ce que l'élan ajoute au geste avant de juger une création.
-    static let carry: Double = 0.1
+    static let carry: Double = 0.2
+
+    /// **Le cran du groupe neuf** : passé 80 % du chemin, il est attiré et
+    /// vient de lui-même ; au retour, il ne lâche qu'à 70 %, pour ne pas
+    /// trembler à la limite. Mesuré sur les allers-retours de Safari filmés
+    /// par Gloire (1/01/27) : 0,80 à 0,82 trois fois de suite.
+    static let catchingPull = 0.8
+    static let lettingGoPull = 0.7
+
+    /// `pull` : 0, le dernier groupe couvre tout ; 1, il est parti.
+    public static func isAttracted(at pull: Double, already: Bool) -> Bool {
+        pull >= (already ? lettingGoPull : catchingPull)
+    }
 
     /// - Parameters:
     ///   - heading: le rang où la page était, ou allait, quand le doigt l'a
     ///     prise. Deux lancers rapprochés avancent donc de deux groupes.
     ///   - velocity: en pages par seconde, positive vers la suite.
+    ///   - isAttracted: le groupe neuf est déjà venu sous le doigt : le lâcher
+    ///     le garde.
     ///   - canCreate: tirer après le dernier groupe en crée un ; le rang rendu
     ///     est alors `count`.
     public static func landing(
-        heading: Int, position: Double, velocity: Double, count: Int, canCreate: Bool
+        heading: Int, position: Double, velocity: Double, count: Int, isAttracted: Bool = false, canCreate: Bool
     ) -> Int {
         let last = max(0, count - 1)
-        // Créer demande un geste franc : la carte doit être plus qu'à moitié
-        // découverte, et le doigt ne pas être en train de revenir.
+        // Ce qu'on voit décide : attiré, le groupe naît. Un lancer peut aussi
+        // l'emporter jusqu'au cran, s'il l'a déjà bien découvert.
         if canCreate, position > Double(last) {
-            let isPulledEnough = position + velocity * carry >= Double(last) + 0.55
-            return isPulledEnough && position >= Double(last) + 0.3 && velocity > -flick ? last + 1 : last
+            guard velocity > -flick else { return last }
+            let pull = position - Double(last)
+            let isThrownThere = pull >= 0.3 && pull + velocity * carry >= catchingPull
+            return isAttracted || isThrownThere ? last + 1 : last
         }
         let chosen: Int
         if velocity > flick {

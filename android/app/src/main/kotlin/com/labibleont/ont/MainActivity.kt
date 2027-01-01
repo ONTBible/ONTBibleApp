@@ -2400,6 +2400,7 @@ private fun Racine(
                         model = recents,
                         ctx = recentsCtx,
                         uniteDe = { if (it.chuqqahId == null) lecture.unite(it.bookId, it.chapterId) else null },
+                        preferences = preferences,
                         filtre = filtreDeRecents,
                         onFiltre = { filtreDeRecents = it },
                         onOuvrir = { tab ->
