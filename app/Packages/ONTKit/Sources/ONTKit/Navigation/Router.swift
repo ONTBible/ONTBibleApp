@@ -87,11 +87,14 @@ public final class Router {
         /// La place qu'on retrouve, et non un verset qu'on désigne : dans une
         /// introduction, `n` compte alors les paragraphes.
         public let isReadingPlace: Bool
+        /// Voir `ReadingPosition.depth`.
+        public let depth: Double?
 
-        public init(chapitre: String, n: Int, isReadingPlace: Bool = false) {
+        public init(chapitre: String, n: Int, isReadingPlace: Bool = false, depth: Double? = nil) {
             self.chapitre = chapitre
             self.n = n
             self.isReadingPlace = isReadingPlace
+            self.depth = depth
         }
 
         /// Rend `nil` quand il n'y a pas de verset à viser — ce qui évite au
@@ -531,9 +534,9 @@ public final class Router {
     /// quand on y reviendra, et l'on reste où l'on est. Ce que fait Récents
     /// quand on change de groupe : la lecture reprend l'onglet actif du
     /// nouveau groupe, comme chez Safari (Gloire, 16/12/26).
-    public func prepareReading(book: String, chapter: String, verse: Int?) {
+    public func prepareReading(book: String, chapter: String, verse: Int?, depth: Double? = nil) {
         biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
-        pendingVerse = verse.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true) }
+        pendingVerse = verse.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true, depth: depth) }
         awaitedReading = .chapter(chapter)
     }
 
@@ -609,9 +612,9 @@ public final class Router {
     /// **Retrouver la place où l'on lisait** — « Reprendre », carte de
     /// Récents. Le verset s'y allume ; une introduction n'en a pas, elle se
     /// rouvre à son paragraphe (#1274).
-    public func resume(book: String, chapter: String, place: Int?) {
+    public func resume(book: String, chapter: String, place: Int?, depth: Double? = nil) {
         openWithSpotlight(book: book, chapter: chapter, verse: place)
-        pendingVerse = place.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true) }
+        pendingVerse = place.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true, depth: depth) }
     }
 
     /// **Ouvrir un résultat de recherche** : toujours un nouvel onglet dans

@@ -11,6 +11,11 @@ import SwiftUI
 /// au lieu du **verset** 20 — soit, les intertitres s'intercalant, le verset
 /// 14. Le défilement paraissait dérailler alors qu'il visait juste, mais autre
 /// chose.
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// La page entière, qui défile : un verset y garde sa place.
+    fileprivate static var readingPage: NamedCoordinateSpace { .named("readingPage") }
+}
+
 /// Ce qu'une introduction a pour repères, faute de versets : ses paragraphes,
 /// comptés depuis 1 (#1274).
 private struct ParagraphAnchor: Hashable {
@@ -25,10 +30,10 @@ private struct ParagraphTracking: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { if let n { Color.clear.id(ParagraphAnchor(n: n)).accessibilityHidden(true) } }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                if let n { suivi.verseHeights[n] = height }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .readingPage) } action: { frame in
+                if let n { suivi.frames[n] = frame }
             }
-            .onScrollVisibilityChange(threshold: 0.2) { isVisible in
+            .onScrollVisibilityChange(threshold: 0.01) { isVisible in
                 guard let n else { return }
                 if isVisible { suivi.entre(n) } else { suivi.sort(n) }
             }
@@ -199,7 +204,7 @@ struct ChapterView: View {
     /// c'est ce qui doit rester vrai pendant le geste.
     var decalage: CGFloat = 0
 
-    private let photographed: (place: Int?, arrival: CoveredArrival)?
+    private let photographed: (place: Int?, depth: Double?, arrival: CoveredArrival)?
     private var isIntroduction: Bool { chapter.n == 0 }
 
     /// Écrit à la main, et non laissé au compilateur.
@@ -209,10 +214,10 @@ struct ChapterView: View {
     /// mais en y mêlant les jetons de mesure, qui ne regardent personne
     /// au-dehors.
     /// - Parameter photographed: la page ne se montre pas, elle pose pour la
-    ///   photo de sa carte, à `place`, et n'a rien à retenir.
+    ///   photo de sa carte, à cette place, et n'a rien à retenir.
     init(
         chapter: Chapter, actif: Bool = true, decalage: CGFloat = 0,
-        photographed: (place: Int?, arrival: CoveredArrival)? = nil
+        photographed: (place: Int?, depth: Double?, arrival: CoveredArrival)? = nil
     ) {
         self.photographed = photographed
         self.chapter = chapter
@@ -372,6 +377,7 @@ struct ChapterView: View {
                     Color.clear.frame(height: 1).id(PageEndAnchor()).accessibilityHidden(true)
                 }
                 .padding(.bottom, cardReserve)
+                .coordinateSpace(.readingPage)
             }
             // **`scrollPosition` et non `scrollTo`, à cause de la paresse.**
             //
@@ -394,6 +400,8 @@ struct ChapterView: View {
                 VisiblePage(
                     height: page.containerSize.height,
                     topInset: page.contentInsets.top,
+                    top: page.visibleRect.minY + page.contentInsets.top,
+                    middle: (page.visibleRect.height - page.contentInsets.top) * Self.middleShare,
                     distanceToEnd: page.contentSize.height + page.contentInsets.bottom - page.visibleRect.maxY)
             } action: { _, page in
                 suivi.page = page
@@ -487,8 +495,12 @@ struct ChapterView: View {
                 case .tracking, .interacting, .decelerating:
                     suivi.defile()
                 case .idle:
-                    guard let verset = suivi.aRetenir() else { return }
-                    model.remember(chapter: chapter, verse: verset)
+                    switch suivi.aRetenir() {
+                    case .top: model.remember(chapter: chapter, verse: firstPlace)
+                    case .verse(let verset, let depth):
+                        model.remember(chapter: chapter, verse: verset, depth: depth)
+                    case nil: return
+                    }
                 case .animating:
                     break
                 @unknown default:
@@ -789,7 +801,8 @@ struct ChapterView: View {
         guard !isArrivingUnseen else { return }
         if let photographed {
             isArrivingUnseen = true
-            return await arriveUnseen(at: photographed.place, under: photographed.arrival, using: proxy)
+            return await arriveUnseen(
+                at: photographed.place, depth: photographed.depth, under: photographed.arrival, using: proxy)
         }
         // Un lien partagé désigne un passage : on le sélectionne, sinon
         // l'expéditeur a choisi trois versets pour rien et le destinataire
@@ -832,6 +845,8 @@ struct ChapterView: View {
         }
         let demande = pourNous
             ?? (model.position?.chapterId == chapter.id ? model.position?.verse : nil)
+        let depth = pourNous != nil
+            ? adresse?.depth : (model.position?.chapterId == chapter.id ? model.position?.depth : nil)
         let vise = demande.flatMap { n in
             if isIntroduction { return (1...max(1, blocs.count)).contains(n) ? n : nil }
             return chapter.versesWithQuotes.contains(where: { $0.n == n }) ? n : nil
@@ -868,7 +883,7 @@ struct ChapterView: View {
         // L'ordre est ce qui rend l'écriture sûre : la position d'avant vient
         // d'être **lue** juste au-dessus. On peut donc écrire sans risquer
         // d'effacer ce qu'on allait viser.
-        model.remember(chapter: chapter, verse: vise ?? chapter.verses.first?.n ?? 1)
+        model.remember(chapter: chapter, verse: vise ?? firstPlace, depth: vise == nil ? nil : depth)
 
         // Un passage **visé** — résultat de recherche, lien vers un verset —
         // s'allume ; une simple reprise de lecture, non. Ni quand l'arrivée
@@ -880,14 +895,14 @@ struct ChapterView: View {
         if pourNous != nil, let cover = router.takeCoveredArrival() {
             isArrivingUnseen = true
             defer { isArrivingUnseen = false }
-            await arriveUnseen(at: vise, under: cover, using: proxy)
+            await arriveUnseen(at: vise, depth: depth, under: cover, using: proxy)
             if !Task.isCancelled { spotlight = aAllumer }
             return
         }
 
-        guard let vise, vise > 1 else {
+        guard let vise, vise > 1 || depth != nil else {
             // Rien à faire défiler — mais le premier verset s'allume quand même.
-            await allumer(aAllumer, using: proxy)
+            await allumer(aAllumer, at: depth, using: proxy)
             return
         }
 
@@ -930,17 +945,19 @@ struct ChapterView: View {
         // **est** le verset — le mode d'étude — puisqu'on y est déjà.
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
-        proxy.scrollTo(anchor(for: vise), anchor: restingAnchor(for: vise))
-        await allumer(aAllumer, using: proxy)
+        proxy.scrollTo(anchor(for: vise), anchor: restingAnchor(for: vise, depth: depth))
+        await allumer(aAllumer, at: depth, using: proxy)
     }
 
     /// **Se poser sans être vu**, sous la carte qui grandit (#1272) : ni
     /// glissement ni attente échelonnée, la page vise à chaque image jusqu'à
     /// ne plus bouger, puis le dit. Aucune poussée de pile à laisser finir —
     /// Récents ouvre la lecture sans animation.
-    private func arriveUnseen(at verse: Int?, under cover: CoveredArrival, using proxy: ScrollViewProxy) async {
+    private func arriveUnseen(
+        at verse: Int?, depth: Double?, under cover: CoveredArrival, using proxy: ScrollViewProxy
+    ) async {
         // La première place est le haut de la page, son titre compris.
-        let verse = verse.flatMap { $0 > (chapter.verses.first?.n ?? 1) ? $0 : nil }
+        let verse = verse.flatMap { $0 > firstPlace || depth != nil ? $0 : nil }
         if let verse { blocVise = bloc(at: verse) }
         var steadyFrames = 0
         var lastEnd = CGFloat.infinity
@@ -949,15 +966,16 @@ struct ChapterView: View {
             try? await Task.sleep(for: .milliseconds(16))
             guard !Task.isCancelled else { break }
             guard let verse else { break }
-            let isMounted = suivi.verseHeights[verse] != nil
+            let isMounted = suivi.frames[verse] != nil
             // Le bloc a monté la région ; le tenir ramènerait la page à lui.
             if isMounted { blocVise = nil }
-            proxy.scrollTo(anchor(for: verse), anchor: restingAnchor(for: verse))
+            proxy.scrollTo(anchor(for: verse), anchor: restingAnchor(for: verse, depth: depth))
             let end = suivi.page.distanceToEnd
             steadyFrames = isMounted && abs(end - lastEnd) < 0.5 ? steadyFrames + 1 : 0
             lastEnd = end
         }
-        cover.settled(firstLineAt: verse.map { _ in suivi.page.topInset + Self.restingGap })
+        let isAtTop = verse == nil || suivi.page.top <= 1
+        cover.settled(focus: isAtTop ? nil : suivi.page.topInset + suivi.page.middle)
         await cover.untilRevealed()
     }
 
@@ -968,7 +986,7 @@ struct ChapterView: View {
     /// d'où la hauteur du verset dans le calcul. Plus haut que la place libre,
     /// il montre son début.
     private func anchorAboveCard(verse: Int) -> UnitPoint {
-        let height = suivi.verseHeights[verse] ?? 0
+        let height = suivi.frames[verse]?.height ?? 0
         let free = suivi.page.height - cardReserve - height
         let whole = suivi.page.height - height
         guard free > 0, whole > 0 else { return .top }
@@ -1010,11 +1028,12 @@ struct ChapterView: View {
     /// bouton retour, à moitié caché — relevé par Gloire au premier essai,
     /// capture à l'appui. Pinkha centre ; au tiers, l'œil le trouve là où il
     /// lit, et le texte qui suit reste en vue.
-    private func allumer(_ verset: Int?, using proxy: ScrollViewProxy) async {
+    private func allumer(_ verset: Int?, at depth: Double? = nil, using proxy: ScrollViewProxy) async {
         guard let verset else { return }
         // Plus haut que la page, le verset montre son début, pas son milieu.
-        let isTallerThanPage = (suivi.verseHeights[verset] ?? 0) > suivi.page.height
-        let ancre = isTallerThanPage ? restingAnchor(for: verset) : Self.spotlightAnchor
+        // Et la place qu'on retrouve se rend telle qu'on l'a laissée.
+        let isTallerThanPage = (suivi.frames[verset]?.height ?? 0) > suivi.page.height
+        let ancre = isTallerThanPage || depth != nil ? restingAnchor(for: verset, depth: depth) : Self.spotlightAnchor
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
             proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
         }
@@ -1070,15 +1089,26 @@ struct ChapterView: View {
     /// Le rang du bloc où se tient cette place.
     private func bloc(at place: Int) -> Int? { isIntroduction ? place - 1 : blocContenant(place) }
 
-    /// Ce qu'on laisse entre la barre et la ligne qu'on retrouve.
+    private var firstPlace: Int { chapter.verses.first?.n ?? 1 }
+
+    /// Le milieu de l'écran, entre la barre du haut et celle des onglets.
+    private static let middleShare: CGFloat = 0.45
+    /// Ce qu'on laisse entre la barre et le début d'un verset.
     private static let restingGap: CGFloat = 12
 
-    /// Pose le **début** du passage sous la barre, même plus haut que la page :
-    /// une ancre aligne la même fraction des deux.
-    private func restingAnchor(for place: Int) -> UnitPoint {
-        let room = suivi.page.height - (suivi.verseHeights[place] ?? 0)
+    /// Rend la page telle qu'on l'a laissée : `depth` du verset au milieu de
+    /// l'écran. Sans lui, le verset entier s'y centre — ou montre son début,
+    /// s'il ne tient pas.
+    ///
+    /// Une ancre aligne la même fraction du verset et de la page, d'où la
+    /// division : elle vaut aussi pour un verset plus haut que la page.
+    private func restingAnchor(for place: Int, depth: Double?) -> UnitPoint {
+        let height = suivi.frames[place]?.height ?? 0
+        let room = suivi.page.height - height
         guard abs(room) > 1 else { return .top }
-        return UnitPoint(x: 0.5, y: Self.restingGap / room)
+        let start = depth.map { suivi.page.middle - CGFloat($0) * height }
+            ?? max(Self.restingGap, suivi.page.middle - height / 2)
+        return UnitPoint(x: 0.5, y: start / room)
     }
 
     /// Le rang du bloc qui porte ce verset, parmi ceux réellement rendus.
@@ -1349,13 +1379,15 @@ private struct VerseRow: View {
             .ontTheme(from: theme.preferences)
         }
         .id(VerseAnchor(n: verse.n))
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suivi.verseHeights[verse.n] = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .readingPage) } action: { suivi.frames[verse.n] = $0 }
         // La **visibilité**, pas l'apparition. Depuis que la pile n'est plus
         // paresseuse, toutes les lignes apparaissent d'un coup au chargement :
         // `onAppear` enregistrait donc le chapitre entier en une fois, et la
         // position ne bougeait plus jamais pendant la lecture. « Reprendre »
         // ramenait à une position vieille de plusieurs sessions.
-        .onScrollVisibilityChange(threshold: 0.6) { visible in
+        // **Une seule ligne suffit** : à 60 %, un verset plus haut que l'écran
+        // n'était jamais « visible », et la place s'y perdait (#1277).
+        .onScrollVisibilityChange(threshold: 0.01) { visible in
             if visible { suivi.entre(verse.n) } else { suivi.sort(verse.n) }
         }
         .accessibilityElement(children: .combine)
@@ -2288,10 +2320,10 @@ private struct FlowingVerses: View {
                         Color.clear
                             .frame(height: cadre.size.height * part.part)
                             .id(VerseAnchor(n: part.verset))
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                                suivi.verseHeights[part.verset] = $0
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .readingPage) } action: {
+                                suivi.frames[part.verset] = $0
                             }
-                            .onScrollVisibilityChange(threshold: 0.5) { visible in
+                            .onScrollVisibilityChange(threshold: 0.01) { visible in
                                 if visible { suivi.entre(part.verset) } else { suivi.sort(part.verset) }
                             }
                     }

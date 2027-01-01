@@ -254,9 +254,11 @@ struct RootView: View {
             guard let position, router.admits(positionIn: position.chapterId) else { return }
             if router.opensInNewTab {
                 router.opensInNewTab = false
-                recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+                recents.open(
+                    bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
             } else {
-                recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+                recents.follow(
+                    bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
             }
         }
         .ontBriefMessages(messages)

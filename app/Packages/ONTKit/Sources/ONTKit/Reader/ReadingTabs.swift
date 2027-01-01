@@ -22,6 +22,8 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     public var bookId: String
     public var chapterId: String
     public var verse: Int?
+    /// Voir `ReadingPosition.depth`.
+    public var depth: Double?
     public var openedAt: Date
     /// La dernière fois qu'on y est entré. `nil` : jamais rouvert depuis
     /// `openedAt`, ou un fichier d'avant ce tri (#1270).
@@ -40,13 +42,14 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     var canBeActive: Bool { chuqqahId == nil }
 
     public init(
-        id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, openedAt: Date,
+        id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, depth: Double? = nil, openedAt: Date,
         reopenedAt: Date? = nil, isPinned: Bool = false
     ) {
         self.id = id
         self.bookId = bookId
         self.chapterId = chapterId
         self.verse = verse
+        self.depth = depth
         self.openedAt = openedAt
         self.reopenedAt = reopenedAt
         self.isPinned = isPinned
@@ -60,6 +63,7 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
         bookId = try c.decode(String.self, forKey: .bookId)
         chapterId = try c.decode(String.self, forKey: .chapterId)
         verse = try c.decodeIfPresent(Int.self, forKey: .verse)
+        depth = try c.decodeIfPresent(Double.self, forKey: .depth)
         openedAt = try c.decode(Date.self, forKey: .openedAt)
         reopenedAt = try c.decodeIfPresent(Date.self, forKey: .reopenedAt)
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
@@ -203,8 +207,10 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     /// **Un nouvel onglet, toujours** — un résultat de recherche ne remplace
     /// jamais la lecture en cours (décision de Gloire). Il devient l'actif.
     @discardableResult
-    public mutating func open(bookId: String, chapterId: String, verse: Int?, now: Date = .now) -> UUID {
-        let tab = ReadingTab(bookId: bookId, chapterId: chapterId, verse: verse, openedAt: now)
+    public mutating func open(
+        bookId: String, chapterId: String, verse: Int?, depth: Double? = nil, now: Date = .now
+    ) -> UUID {
+        let tab = ReadingTab(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth, openedAt: now)
         groups[currentIndex].tabs.append(tab)
         groups[currentIndex].activeTabId = tab.id
         return tab.id
@@ -212,17 +218,20 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
 
     /// **L'onglet actif suit la lecture**, comme dans Bible Strong : la Bible
     /// est l'un des onglets. Sans onglet actif, la lecture en devient un.
-    public mutating func follow(bookId: String, chapterId: String, verse: Int?, now: Date = .now) {
+    public mutating func follow(
+        bookId: String, chapterId: String, verse: Int?, depth: Double? = nil, now: Date = .now
+    ) {
         let i = currentIndex
         guard let id = groups[i].activeTabId,
             let t = groups[i].tabs.firstIndex(where: { $0.id == id })
         else {
-            open(bookId: bookId, chapterId: chapterId, verse: verse, now: now)
+            open(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth, now: now)
             return
         }
         groups[i].tabs[t].bookId = bookId
         groups[i].tabs[t].chapterId = chapterId
         groups[i].tabs[t].verse = verse
+        groups[i].tabs[t].depth = depth
         groups[i].markOpened(at: t, now: now)
     }
 
@@ -311,7 +320,8 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
         let original = groups[i].tabs[t]
         let copy = ReadingTab(
-            bookId: original.bookId, chapterId: original.chapterId, verse: original.verse, openedAt: now,
+            bookId: original.bookId, chapterId: original.chapterId, verse: original.verse,
+            depth: original.depth, openedAt: now,
             reopenedAt: original.lastOpenedAt)
         groups[i].tabs.insert(copy, at: t + 1)
         return copy.id

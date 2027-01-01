@@ -390,13 +390,14 @@ public final class ReadingModel {
         return positions.position
     }
 
-    public func remember(chapter: Chapter, verse: Int) {
+    public func remember(chapter: Chapter, verse: Int, depth: Double? = nil) {
         positions.remember(
             ReadingPosition(
                 bookId: chapter.bookId,
                 chapterId: chapter.id,
                 chapterTitle: chapter.title,
-                verse: verse
+                verse: verse,
+                depth: depth
             )
         )
         // **La révision doit bouger, sinon personne n'apprend que la position
