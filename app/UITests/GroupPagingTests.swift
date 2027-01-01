@@ -5,12 +5,12 @@ import XCTest
 final class GroupPagingTests: XCTestCase {
     func testSwipingThePageChangesGroup() throws {
         let app = try launchWithTwoGroups()
-        XCTAssertEqual(shown(app), "Récents")
+        XCTAssertEqual(shown(app), "Lectures")
         swipe(app, from: 0.9, to: 0.2)
         XCTAssertTrue(waits(for: "Matin", in: app), "glisser vers la gauche n'a pas montré le groupe suivant")
         attach("arrivée")
         swipe(app, from: 0.3, to: 0.95)
-        XCTAssertTrue(waits(for: "Récents", in: app), "glisser vers la droite n'est pas revenu")
+        XCTAssertTrue(waits(for: "Lectures", in: app), "glisser vers la droite n'est pas revenu")
     }
 
     func testPullingPastTheLastGroupCreatesOne() throws {
@@ -90,7 +90,7 @@ final class GroupPagingTests: XCTestCase {
             withVelocity: .fast, thenHoldForDuration: 0)
         sleep(2)
         XCTAssertEqual(cards.count, before - 1)
-        XCTAssertEqual(shown(app), "Récents")
+        XCTAssertEqual(shown(app), "Lectures")
     }
 
     /// En hébreu, le groupe suivant est à gauche : on glisse vers la droite.

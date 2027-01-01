@@ -206,7 +206,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         // les mêmes bords.
         ZStack {
             HStack {
-                RoundGlassButton(systemImage: "plus", label: Text("Nouvel onglet"), action: newTab)
+                RoundGlassButton(systemImage: "plus", label: Text("Nouvelle lecture"), action: newTab)
                     // Dans la cascade d'apparition de Récents : `+`, la
                     // capsule, puis `✓`.
                     .ontApparition(0)
@@ -387,7 +387,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             .sensoryFeedback(.impact, trigger: isMenuOpened) { _, isOpened in isOpened }
         #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Groupes d'onglets"))
+        .accessibilityLabel(Text("Groupes"))
         .accessibilityIdentifier("group-switcher")
         .accessibilityValue(Text(RecentsTab.title(of: recents.current)))
         .accessibilityAdjustableAction { direction in

@@ -1107,7 +1107,7 @@
     },
     {
       "name": "recents",
-      "ios": "Récents"
+      "ios": "Lectures"
     },
     {
       "name": "new_group",
@@ -1119,7 +1119,7 @@
     },
     {
       "name": "close_all_tabs",
-      "ios": "Fermer tous les onglets"
+      "ios": "Tout retirer"
     },
     {
       "name": "options",
@@ -1135,7 +1135,7 @@
     },
     {
       "name": "close_tab",
-      "ios": "Fermer l'onglet"
+      "ios": "Retirer la lecture"
     },
     {
       "name": "corpus",
@@ -1143,7 +1143,7 @@
     },
     {
       "name": "cards_to_show",
-      "ios": "Cartes à montrer"
+      "ios": "Lectures à montrer"
     },
     {
       "name": "recents_huqqot_hint",
@@ -1155,7 +1155,7 @@
     },
     {
       "name": "new_tab",
-      "ios": "Nouvel onglet"
+      "ios": "Nouvelle lecture"
     },
     {
       "name": "recents_hint",
@@ -1183,7 +1183,7 @@
     },
     {
       "name": "select_tabs",
-      "ios": "Sélectionner des onglets"
+      "ios": "Sélectionner des lectures"
     },
     {
       "name": "move_to_ellipsis",
@@ -1199,7 +1199,7 @@
     },
     {
       "name": "close_other_tabs",
-      "ios": "Fermer les autres onglets"
+      "ios": "Retirer les autres lectures"
     },
     {
       "name": "manage_groups",
@@ -1247,7 +1247,7 @@
     },
     {
       "name": "tab_groups",
-      "ios": "Groupes d'onglets"
+      "ios": "Groupes"
     },
     {
       "name": "edit",
@@ -1271,15 +1271,15 @@
     },
     {
       "name": "new_group_with_open_tabs",
-      "ios": "Nouveau groupe avec les onglets ouverts"
+      "ios": "Nouveau groupe avec ces lectures"
     },
     {
       "name": "make_active",
-      "ios": "Mettre en lecture"
+      "ios": "En faire la lecture en cours"
     },
     {
       "name": "search_in_tabs",
-      "ios": "Rechercher dans les onglets"
+      "ios": "Rechercher dans les lectures"
     },
     {
       "name": "clear",
@@ -1799,11 +1799,11 @@
     },
     {
       "name": "whats_new_groups_title",
-      "ios": "Des groupes dans Récents"
+      "ios": "Des groupes dans Lectures"
     },
     {
       "name": "whats_new_groups_text",
-      "ios": "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur."
+      "ios": "Rangez vos lectures en groupes, et remettez à sa place celle que vous avez retirée par erreur."
     },
     {
       "name": "whats_new_all_updates",
@@ -1967,11 +1967,11 @@
     },
     {
       "name": "tab_closed",
-      "ios": "Onglet fermé"
+      "ios": "Lecture retirée"
     },
     {
       "name": "tabs_closed",
-      "ios": "%lld onglets fermés"
+      "ios": "%lld lectures retirées"
     },
     {
       "name": "group_deleted",

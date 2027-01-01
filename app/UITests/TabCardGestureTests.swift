@@ -16,8 +16,8 @@ final class TabCardGestureTests: XCTestCase {
     func testTappingACardInSelectionSelectsIt() throws {
         let app = try openRecents()
         app.buttons["options-menu"].tap()
-        let entry = app.buttons["Sélectionner des onglets"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des onglets » n'est pas dans le menu")
+        let entry = app.buttons["Sélectionner des lectures"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des lectures » n'est pas dans le menu")
         entry.tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
         let count = app.staticTexts["selection-count"]

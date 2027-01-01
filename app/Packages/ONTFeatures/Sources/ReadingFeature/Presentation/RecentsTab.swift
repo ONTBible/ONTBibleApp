@@ -161,7 +161,7 @@ public struct RecentsTab: View {
                         movingToNewGroup = []
                     }
                 }
-                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes d'onglets")) {
+                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes")) {
                     GroupsList(
                         references: { group in group.tabs.map(reference).joined(separator: "\n\n") },
                         label: { tab in shortReference(tab) },
@@ -311,7 +311,7 @@ public struct RecentsTab: View {
     private var screenTitle: String {
         guard selection != nil else { return Self.title(of: recents.current) }
         return selectedTabs.isEmpty
-            ? String(localized: "Sélectionner des onglets")
+            ? String(localized: "Sélectionner des lectures")
             : String(localized: "Sélection : \(selectedTabs.count)")
     }
 
@@ -610,7 +610,7 @@ public struct RecentsTab: View {
             return ONTGlassSegments(selection: shelfChoice, segments: segments)
         #else
             return ONTSegments(
-                selection: shelfChoice, segments: segments, title: String(localized: "Cartes à montrer"))
+                selection: shelfChoice, segments: segments, title: String(localized: "Lectures à montrer"))
         #endif
     }
 
@@ -1137,7 +1137,7 @@ public struct RecentsTab: View {
                 }
                 Spacer()
                 // **Safari, en sélection** (captures de Gloire, 22 h 45,
-                // 11/12/26) : une capsule « Fermer · Déplacer · … » et un `✓`
+                // 11/12/26) : une capsule « Retirer · Déplacer · … » et un `✓`
                 // plein tout à droite — d'une image à l'autre, sans animation.
                 HStack(spacing: 12) {
                     if let selection {
@@ -1196,7 +1196,7 @@ public struct RecentsTab: View {
     private var browsingButtons: some View {
         HStack(spacing: 0) {
             Button(action: openTabSearch) {
-                Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
+                Label("Rechercher dans les lectures", systemImage: "magnifyingglass")
                     .labelStyle(.iconOnly)
                     .frame(width: barButton.size + 11, height: barButton.size)
                     .contentShape(Rectangle())
@@ -1210,7 +1210,7 @@ public struct RecentsTab: View {
         .modifier(GlassShape(shape: Capsule(), isInteractive: true))
     }
 
-    /// **En sélection : « Fermer · Déplacer · … »**, la capsule de Safari.
+    /// **En sélection : « Retirer · Déplacer · … »**, la capsule de Safari.
     /// Grisée tant que rien n'est choisi ; ce qu'elle fait porte sur les
     /// cartes choisies.
     private func selectionButtons(_ ids: Set<UUID>) -> some View {
@@ -1219,7 +1219,7 @@ public struct RecentsTab: View {
                 close(ids)
                 selection = nil
             } label: {
-                Text("Fermer")
+                Text("Retirer")
                     .padding(.horizontal, spacing.m)
                     .frame(height: barButton.size)
                     .contentShape(Rectangle())
@@ -1286,7 +1286,7 @@ public struct RecentsTab: View {
     private var capsuleMenu: some View {
         let all = Set(shownTabs.map(\.id))
         Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+        Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: nil) }
             .disabled(all.isEmpty)
         Divider()
         sortMenu
@@ -1297,7 +1297,7 @@ public struct RecentsTab: View {
             closeAll()
         } label: {
             Label {
-                Text("Fermer tous les onglets")
+                Text("Tout retirer")
             } icon: {
                 dangerIcon("xmark")
             }
@@ -1326,7 +1326,7 @@ public struct RecentsTab: View {
         Menu {
             let all = Set(shownTabs.map(\.id))
             Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-            Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+            Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: nil) }
                 .disabled(all.isEmpty)
             Divider()
             if !recents.current.isMain {
@@ -1353,7 +1353,7 @@ public struct RecentsTab: View {
                 // (Gloire, deux essais). Une image « d'origine » n'est pas
                 // repeinte.
                 Label {
-                    Text("Fermer tous les onglets")
+                    Text("Tout retirer")
                 } icon: {
                     dangerIcon("xmark")
                 }
@@ -1380,7 +1380,7 @@ public struct RecentsTab: View {
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
         if tab.id != recents.current.activeTabId, tab.chuqqahId == nil {
-            Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
+            Button("En faire la lecture en cours", systemImage: "book.fill") { makeActive(tab) }
         }
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
         if tab.isPinned {
@@ -1397,14 +1397,14 @@ public struct RecentsTab: View {
                 ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
             }
         }
-        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
+        Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
         moveMenu([tab.id])
         Divider()
         Button(role: .destructive) {
             close([tab.id])
         } label: {
             Label {
-                Text("Fermer l'onglet")
+                Text("Retirer la lecture")
             } icon: {
                 dangerIcon("xmark")
             }
@@ -1413,7 +1413,7 @@ public struct RecentsTab: View {
             closeOthers(than: tab)
         } label: {
             Label {
-                Text("Fermer les autres onglets")
+                Text("Retirer les autres lectures")
             } icon: {
                 dangerIcon("xmark.square")
             }
@@ -1450,7 +1450,7 @@ public struct RecentsTab: View {
                     children: [
                         action(String(localized: "Gérer les groupes"), "list.bullet") { isShowingGroups = true },
                         action(
-                            String(localized: "Sélectionner des onglets"), "checkmark.circle", attributes: needsCards
+                            String(localized: "Sélectionner des lectures"), "checkmark.circle", attributes: needsCards
                         ) { startSelecting(with: nil) },
                     ]),
                 UIMenu(
@@ -1470,7 +1470,7 @@ public struct RecentsTab: View {
                     options: .displayInline,
                     children: [
                         action(
-                            String(localized: "Fermer tous les onglets"), "xmark",
+                            String(localized: "Tout retirer"), "xmark",
                             attributes: all.isEmpty ? [.destructive, .disabled] : .destructive
                         ) { closeAll() }
                     ]),
@@ -1508,8 +1508,8 @@ public struct RecentsTab: View {
             let closing = UIMenu(
                 options: .displayInline,
                 children: [
-                    action(String(localized: "Fermer l'onglet"), "xmark", attributes: .destructive) { close([tab.id]) },
-                    action(String(localized: "Fermer les autres onglets"), "xmark.square",
+                    action(String(localized: "Retirer la lecture"), "xmark", attributes: .destructive) { close([tab.id]) },
+                    action(String(localized: "Retirer les autres lectures"), "xmark.square",
                         attributes: shownTabs.count < 2 ? [.destructive, .disabled] : .destructive
                     ) {
                         closeOthers(than: tab)
@@ -1517,7 +1517,7 @@ public struct RecentsTab: View {
                 ])
             let reading: [UIMenuElement] =
                 tab.id == recents.current.activeTabId || tab.chuqqahId != nil
-                ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
+                ? [] : [action(String(localized: "En faire la lecture en cours"), "book.fill") { makeActive(tab) }]
             let duplicating: [UIMenuElement] =
                 tab.canBeDuplicated
                 ? [
@@ -1529,7 +1529,7 @@ public struct RecentsTab: View {
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
             ] + duplicating + [
-                action(String(localized: "Sélectionner des onglets"), "checkmark.circle") { startSelecting(with: tab.id) },
+                action(String(localized: "Sélectionner des lectures"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
                     title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
                     children: groups + [newGroup]),
@@ -1558,7 +1558,7 @@ public struct RecentsTab: View {
         .disabled(ids.isEmpty)
     }
 
-    /// La barre du bas, en sélection : copier, déplacer, fermer.
+    /// La barre du bas, en sélection : copier, déplacer, retirer.
     @ViewBuilder
     private func selectionActions(_ ids: Set<UUID>) -> some View {
         Button("Copier", systemImage: "doc.on.doc") { copy(ids) }
@@ -1570,7 +1570,7 @@ public struct RecentsTab: View {
             selection = nil
         } label: {
             Label {
-                Text("Fermer")
+                Text("Retirer")
             } icon: {
                 dangerIcon("xmark")
             }
@@ -1938,7 +1938,7 @@ public struct RecentsTab: View {
     /// Le groupe principal porte un nom traduit ; les autres, celui qu'on leur
     /// a donné.
     static func title(of group: ReadingTabGroup) -> String {
-        group.isMain ? String(localized: "Récents") : group.name
+        group.isMain ? String(localized: "Lectures") : group.name
     }
 }
 
@@ -2149,7 +2149,7 @@ struct TabCard: View {
         .accessibilityValue(isMarkedActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
-        .accessibilityAction(named: Text("Fermer l'onglet"), close)
+        .accessibilityAction(named: Text("Retirer la lecture"), close)
     }
 
     /// Largeur sur hauteur — celle des vignettes de Safari, relevée sur la
@@ -2825,7 +2825,7 @@ private struct GroupsList: View {
                         takesOpenTabs = true
                         isNaming = true
                     } label: {
-                        newGroupLabel(Text("Nouveau groupe avec les onglets ouverts"))
+                        newGroupLabel(Text("Nouveau groupe avec ces lectures"))
                     }
                     .disabled(recents.current.tabs.isEmpty)
                 }
@@ -2876,7 +2876,7 @@ private struct GroupsList: View {
                 }
                 Button("Annuler", role: .cancel) { name = "" }
             }
-            .navigationTitle("Groupes d'onglets")
+            .navigationTitle("Groupes")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -3006,7 +3006,7 @@ private struct NewTabCard: View {
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(shelf == .corpus ? Text("Nouvel onglet") : Text("Choisir une ḥuqqah"))
+        .accessibilityLabel(shelf == .corpus ? Text("Nouvelle lecture") : Text("Choisir une ḥuqqah"))
         .accessibilityIdentifier("new-tab-card")
     }
 }

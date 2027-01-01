@@ -18,7 +18,7 @@ final class RecentsShelfTests: XCTestCase {
         attach("ḥuqqot")
 
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des onglets"].tap()
+        app.buttons["Sélectionner des lectures"].tap()
         sleep(1)
         attach("sélection")
     }
@@ -82,7 +82,7 @@ final class RecentsShelfTests: XCTestCase {
         app.segmentedControls.buttons["Ḥuqqot"].tap()
         sleep(1)
         app.otherElements["group-switcher"].press(forDuration: 1.2)
-        app.buttons["Fermer tous les onglets"].tap()
+        app.buttons["Tout retirer"].tap()
         sleep(2)
         XCTAssertEqual(cards(app), 0)
         attach("vide")
