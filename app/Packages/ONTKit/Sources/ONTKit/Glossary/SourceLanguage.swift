@@ -59,7 +59,7 @@ public enum ShemNature: Hashable, Sendable {
     case person
     case place
     case people
-    /// *Mīkhāʾél*, *Gavřīʾél* : un envoyé.
+    /// *MīkhāʾÉl*, *GavřīʾÉl* : un envoyé.
     case messenger
     /// Un dieu des nations : *Baʿal*, *Dāgōn*.
     case foreignGod

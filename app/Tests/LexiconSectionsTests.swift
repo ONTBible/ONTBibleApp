@@ -112,7 +112,7 @@ struct LexiconSectionsTests {
         ShemEntry(lemma: "Avraham", title: "ʾAvrāhām", natures: [.person]),
         ShemEntry(lemma: "Kenaan", title: "Kənaʿan", natures: [.person, .people, .place]),
         ShemEntry(lemma: "Bavel", title: "Bāvèl", natures: [.place]),
-        ShemEntry(lemma: "Mikhael", title: "Mīkhāʾél", natures: [.messenger]),
+        ShemEntry(lemma: "Mikhael", title: "MīkhāʾÉl", natures: [.messenger]),
         ShemEntry(lemma: "Dagon", title: "Dāgōn", natures: [.foreignGod]),
         ShemEntry(lemma: "Gur", title: "Gūř"),
     ]

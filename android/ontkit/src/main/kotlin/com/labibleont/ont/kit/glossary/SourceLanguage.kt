@@ -68,7 +68,7 @@ public enum class ShemNature(private val code: String) {
     PLACE("lieu"),
     PEOPLE("peuple"),
 
-    /** *Mīkhāʾél*, *Gavřīʾél* : un envoyé. */
+    /** *MīkhāʾÉl*, *GavřīʾÉl* : un envoyé. */
     MESSENGER("messager"),
 
     /** Un dieu des nations : *Baʿal*, *Dāgōn*. */
