@@ -1570,7 +1570,8 @@ Sous le titre, le groupe de boutons connectés de l'app. Le côté choisi est
 retenu ; fermer tout ou les autres, sélectionner, copier, partager, chercher et
 trier ne touchent que les cartes montrées. Côté Ḥuqqot, « + » ouvre leur liste,
 « Terminé » rend leur onglet, et la dernière ouverte porte le liseré doré. Le
-sélecteur est hors de la grille : le titre se replie dans la barre, lui reste.
+sélecteur est hors de la grille : le titre se replie dans la barre, lui reste. Les
+épinglés défilent avec les cartes ; la recherche reste en haut.
 
 ### Pourquoi cette entrée est locale
 

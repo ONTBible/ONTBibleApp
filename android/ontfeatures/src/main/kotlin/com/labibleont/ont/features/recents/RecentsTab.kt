@@ -940,6 +940,11 @@ public fun RecentsTab(
                 etatDeGrille.scrollToItem(0)
             }
         }
+        // La rangée des épinglés arrive au-dessus de la première carte : la
+        // grille, accrochée à celle-ci, la laisserait hors champ.
+        LaunchedEffect(shelf, epingles.isNotEmpty()) {
+            if (etatDeGrille.firstVisibleItemIndex <= 1 && glisser.tenue == null) etatDeGrille.scrollToItem(0)
+        }
         // Un ordre filtré ou en sélection ne se réarrange pas (iOS `canReorder`).
         val peutGlisser = estCourant && selection == null && !ui.searchingTabs && filtre.isBlank()
         CompositionLocalProvider(LocalRepereDePage provides repere) {
@@ -968,30 +973,6 @@ public fun RecentsTab(
                 modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
-                // ## Les épinglés, en pastilles au-dessus de la grille.
-                if (epingles.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        items(epingles, key = { it.id }) { tab ->
-                            PastilleEpinglee(
-                                tab = tab,
-                                livre = ctx.livreDe(tab.bookId),
-                                chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
-                                choisie = selection?.contains(tab.id),
-                                active = selection == null && tab.id == shelf.tabInReading(groupe)?.id,
-                                onCadre = { cadres[tab.id] = it },
-                                onClick = { toucher(tab) },
-                                menu = { ouvert, fermerMenu ->
-                                    MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
-                                },
-                            )
-                        }
-                    }
-                }
-
                 LazyVerticalGrid(
                     state = etatDeGrille,
                     columns = GridCells.Adaptive(150.dp),
@@ -1004,6 +985,31 @@ public fun RecentsTab(
                         fenetresDeGrille[groupe.id] = c.boundsInRoot()
                     },
                 ) {
+                    // ## Les épinglés, en pastilles, au-dessus des cartes : ils
+                    // défilent avec elles, seul le sélecteur reste (iOS #1294).
+                    if (epingles.isNotEmpty()) {
+                        item(key = "pinned", span = { GridItemSpan(maxLineSpan) }) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(epingles, key = { it.id }) { tab ->
+                                    PastilleEpinglee(
+                                        tab = tab,
+                                        livre = ctx.livreDe(tab.bookId),
+                                        chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
+                                        choisie = selection?.contains(tab.id),
+                                        active = selection == null && tab.id == shelf.tabInReading(groupe)?.id,
+                                        onCadre = { cadres[tab.id] = it },
+                                        onClick = { toucher(tab) },
+                                        menu = { ouvert, fermerMenu ->
+                                            MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     itemsIndexed(grille, key = { _, tab -> tab.id }) { rang, tab ->
                         // Les cartes qui cèdent leur place glissent en 0,3 s, sans
                         // dépassement ; celles qui restent se resserrent de même.
