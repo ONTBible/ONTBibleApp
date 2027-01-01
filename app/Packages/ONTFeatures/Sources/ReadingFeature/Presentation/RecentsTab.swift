@@ -2071,15 +2071,15 @@ private struct PinnedPill: View {
             // **La capsule de Safari : pleine, à contre-thème**, le nom en
             // demi-gras, l'épingle dans un rond à droite. L'encre devient le
             // fond et le fond l'encre : sombre sur parchemin, claire la nuit.
+            // **Aucun doré dessus** : sur le crème de la nuit, l'adresse ne se
+            // lisait plus.
             HStack(spacing: spacing.s) {
                 Image(systemName: tab.chuqqahId == nil ? "book.closed.fill" : "books.vertical.fill")
                     .font(ONTUI.caption)
-                    .foregroundStyle(ONTColors.accent(theme.mode))
                 Text(name).lineLimit(1)
                 if tab.chuqqahId == nil, !locator.isEmpty {
                     Text(locator)
                         .monospacedDigit()
-                        .foregroundStyle(ONTColors.accent(theme.mode))
                 }
                 Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
                     .font(ONTUI.caption2.weight(.bold))
