@@ -1633,3 +1633,12 @@ tous les écrans. Les photos des cartes composaient le texte français de droite
 ### Pourquoi cette entrée est locale
 
 Défauts d'affichage propres à Android.
+
+## 1er janvier 2027 — Android : renommer un groupe en balayant sa ligne (#1319) *(local)*
+
+Dans la liste des groupes, balayer vers la droite renomme, vers la gauche
+supprime. iOS range les deux du même côté ; Android, une action par sens.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1320), affichage seulement.
