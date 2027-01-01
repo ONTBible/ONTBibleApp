@@ -138,6 +138,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// finit de gonfler avant de se rétracter (Gloire, 1/01/27). Chaque
     /// contact prend un numéro ; un autre doigt annule la rétractation.
     @State private var isDeflating = false
+    /// Le doigt tient en place depuis assez longtemps pour vouloir le menu.
+    @State private var isHoldConfirmed = false
     @State private var touchNumber = 0
     @State private var inflatedAt = ContinuousClock.now
     /// **Deux temps, dans l'ordre de Safari** (60 i/s) : la pastille gonfle
@@ -277,7 +279,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // Assez pour ne pas vibrer à chaque toucher, assez peu pour
                 // répondre aussitôt à qui maintient (Gloire, 1/01/27).
                 try? await Task.sleep(for: .milliseconds(120))
-                guard isHeld else { return }
+                guard isHeld else { LensTrace.note("no hold: down=\(isFingerDown) lens=\(isLensShown) drag=\(dragStart != nil) same=\(number == gestureNumber)"); return }
+                isHoldConfirmed = true
                 menuPresenter.confirmHold()
                 // Elle continue de se remplir jusqu'au menu : tant que le
                 // doigt tient, quelque chose avance.
@@ -285,7 +288,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     glassLift = GroupSwitcherMetrics.fullestLift
                 }
                 try? await Task.sleep(for: .milliseconds(380))
-                guard isHeld else { return }
+                guard isHeld else { LensTrace.note("no menu: down=\(isFingerDown) lens=\(isLensShown) drag=\(dragStart != nil) same=\(number == gestureNumber)"); return }
                 isMenuOpened = true
                 menuPresenter.present()
                 settle(on: pager.heading)
@@ -355,6 +358,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private func fingerMoved(isDown: Bool, to location: CGPoint) {
+        LensTrace.note("finger \(isDown ? "down" : "up") touching=\(isTouching) menu=\(isMenuOpened) lens=\(isLensShown) drag=\(dragStart != nil)")
         isFingerDown = isDown
         guard isDown else {
             // Un toucher que le système a pris pour lui n'arrive jamais au
@@ -367,7 +371,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             return
         }
         touchPoint = readingDirection * (location.x - barMiddle)
-        guard !isMenuOpened, !isLensShown || isDeflating, dragStart == nil else { return }
+        // **Un doigt neuf repart de zéro.** Le système annonce parfois la fin
+        // d'un geste en retard, au toucher suivant : la barre se croyait encore
+        // sous son menu, et un appui long sur deux ne comptait pas.
+        isMenuOpened = false
+        isHoldConfirmed = false
+        dragStart = nil
         inflate()
         waitForLongPress()
     }
@@ -473,7 +482,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             #endif
             // Un geste annulé par le système n'appelle jamais `onEnded`.
             .onChange(of: isTouching) { _, touching in
-                guard !touching else { return }
+                // Une fin annoncée en retard ne défait pas le toucher en cours.
+                guard !touching, !isFingerDown else { return }
                 isMenuOpened = false
                 Task { @MainActor in if isLensShown, !isDeflating { settle(on: pager.heading) } }
             }
@@ -714,7 +724,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 if dragStart == nil {
                     // **Le doigt bouge : la capsule s'élargit.** Avant, rien
                     // d'autre : l'appui long garde son menu.
-                    guard abs(value.translation.width) > 4 else { return }
+                    // Un doigt qui maintient tremble : on lui laisse les 10 pt
+                    // que le système laisse à ses appuis longs.
+                    guard abs(value.translation.width) > (isHoldConfirmed ? 10 : 4) else { return }
                     dragStart = rowCenter(at: pager.position)
                     withAnimation(spring) { glassLift = Self.lift }
                     canPullPastTheLast = !isSelecting && pager.heading == recents.tabs.groups.count - 1
