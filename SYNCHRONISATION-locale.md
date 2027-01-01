@@ -1563,3 +1563,16 @@ accroché en haut attend le sélecteur lui-même (#1286).
 ### Pourquoi cette entrée est locale
 
 Correction d'affichage, sans format ni texte neuf.
+
+## 1er janvier 2027 — Android : Récents choisit entre Corpus et Ḥuqqot (#1286, #1292, #1294) *(local)*
+
+Sous le titre, le groupe de boutons connectés de l'app. Le côté choisi est
+retenu ; fermer tout ou les autres, sélectionner, copier, partager, chercher et
+trier ne touchent que les cartes montrées. Côté Ḥuqqot, « + » ouvre leur liste,
+« Terminé » rend leur onglet, et la dernière ouverte porte le liseré doré. Le
+sélecteur est hors de la grille : le titre se replie dans la barre, lui reste.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les textes viennent de son catalogue, rien ne change de
+format.

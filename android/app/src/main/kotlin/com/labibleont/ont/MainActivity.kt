@@ -2436,6 +2436,11 @@ private fun Racine(
                             bibleGardeSaPage = false
                             ecran = Ecran.Onglets
                         },
+                        onHuqqot = { showList ->
+                            if (showList) chuqqot.ouverte = null
+                            onglet = Onglet.HUQQOT
+                            ecran = Ecran.Onglets
+                        },
                         onRemiseAuSommaire = remiseAuSommaire,
                         onCompte = { compteOuvert = true },
                         mouvementReduit = mouvementReduit,

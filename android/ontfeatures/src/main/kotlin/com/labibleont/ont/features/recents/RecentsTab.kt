@@ -184,6 +184,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
@@ -210,6 +211,7 @@ import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
 import com.labibleont.ont.kit.reader.ReadingTabOrder
+import com.labibleont.ont.kit.reader.RecentsShelf
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
 import kotlin.math.PI
@@ -233,7 +235,25 @@ import kotlinx.coroutines.launch
  * lisent et écrivent le même état.
  */
 @Stable
-public class RecentsUi {
+public class RecentsUi(
+    initialShelf: RecentsShelf = RecentsShelf.CORPUS,
+    private val keepShelf: (RecentsShelf) -> Unit = {},
+) {
+    private var chosenShelf by mutableStateOf(initialShelf)
+
+    /**
+     * Le côté montré : corpus ou ḥuqqot. En changer vide la sélection, qui
+     * garderait sinon des cartes qu'on ne voit plus.
+     */
+    public var shelf: RecentsShelf
+        get() = chosenShelf
+        set(value) {
+            if (value == chosenShelf) return
+            chosenShelf = value
+            keepShelf(value)
+            if (selection != null) selection = emptySet()
+        }
+
     /** `null` hors sélection ; sinon les onglets choisis — **de tous les groupes**. */
     public var selection: Set<String>? by mutableStateOf(null)
     public var renaming: Boolean by mutableStateOf(false)
@@ -262,7 +282,20 @@ public class RecentsUi {
 }
 
 @Composable
-public fun rememberRecentsUi(): RecentsUi = remember { RecentsUi() }
+public fun rememberRecentsUi(): RecentsUi {
+    val context = LocalContext.current
+    return remember {
+        val kept = context.getSharedPreferences("recents", Context.MODE_PRIVATE)
+        val shelf = RecentsShelf.entries.firstOrNull { it.name == kept.getString("shelf", null) } ?: RecentsShelf.CORPUS
+        RecentsUi(shelf) { kept.edit().putString("shelf", it.name).apply() }
+    }
+}
+
+/** Les cartes du groupe courant que le sélecteur montre : les gestes « sur toutes » ne touchent qu'elles. */
+private fun RecentsUi.shown(model: RecentsModel): List<ReadingTab> = model.current.tabs.filter(shelf::holds)
+
+/** La Bible revient au sommaire quand plus aucune carte du corpus n'est ouverte. */
+private fun RecentsModel.hasNoCorpusTab(): Boolean = current.tabs.none(RecentsShelf.CORPUS::holds)
 
 /**
  * **Le titre de Récents dans la grande barre repliable** (refonte #788) : le nom
@@ -450,7 +483,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                         onClick = {
                             model.close(selection)
                             ui.selection = null
-                            if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+                            if (model.hasNoCorpusTab()) onRemiseAuSommaire()
                         },
                         enabled = !vide,
                     ) { Text(stringResource(R.string.close), color = encre.copy(alpha = if (vide) 0.35f else 1f)) }
@@ -495,7 +528,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     // La loupe : « Rechercher dans les onglets » (R4). Rien à
                     // chercher dans un groupe vide.
                     val chercher = stringResource(R.string.search_in_tabs)
-                    val vide = model.current.tabs.isEmpty()
+                    val vide = ui.shown(model).isEmpty()
                     Box(
                         Modifier
                             .size(width = 52.dp, height = 44.dp)
@@ -527,7 +560,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
 @Composable
 private fun MenuOptions(ouvert: Boolean, fermer: () -> Unit, ui: RecentsUi, model: RecentsModel, ctx: RecentsContexte) {
     val contexte = LocalContext.current
-    val tous = model.current.tabs
+    val tous = ui.shown(model)
     var tri by remember { mutableStateOf(false) }
     DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
         DropdownMenuItem(
@@ -658,6 +691,8 @@ public fun RecentsTab(
     onNouvelOnglet: () -> Unit,
     /** « Terminé » sans onglet actif : la Bible, à son sommaire. */
     onBible: () -> Unit,
+    /** Côté Ḥuqqot, « + » ouvre leur liste et « Terminé » rend leur onglet tel quel. */
+    onHuqqot: (showList: Boolean) -> Unit,
     /** Plus aucun onglet dans le groupe : la Bible revient au sommaire. */
     onRemiseAuSommaire: () -> Unit,
     /** « Compte », depuis la feuille des groupes. */
@@ -706,8 +741,9 @@ public fun RecentsTab(
         }
     }
 
-    // L'onglet que la Bible reprend, dans chaque groupe.
-    val actifs = groupes.mapNotNull { it.activeTab?.id }.toSet()
+    val shelf = ui.shelf
+    // La carte en lecture de chaque groupe, corpus et ḥuqqot.
+    val actifs = groupes.flatMap { g -> RecentsShelf.entries.mapNotNull { it.tabInReading(g)?.id } }.toSet()
 
     val cadres = remember { mutableStateMapOf<String, Rect>() }
     var ouverture by remember { mutableStateOf<Pair<Rect, () -> Unit>?>(null) }
@@ -748,7 +784,7 @@ public fun RecentsTab(
         if (maintenant - glisser.echangeA < 250_000_000L) return
         val centre = glisser.doigt + glisser.prise
         val onglets = model.current.tabs
-        val proche = onglets.filter { !it.isPinned }
+        val proche = onglets.filter { !it.isPinned && ui.shelf.holds(it) }
             .minByOrNull { t -> faces[t.id]?.let { (it.center - centre).getDistance() } ?: Float.MAX_VALUE }
             ?: return
         if (proche.id == tenue || faces[proche.id] == null) return
@@ -847,11 +883,19 @@ public fun RecentsTab(
 
     fun fermer(ids: Set<String>) {
         if (ids.size == 1) model.close(ids.first()) else model.close(ids)
-        if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+        if (model.hasNoCorpusTab()) onRemiseAuSommaire()
     }
 
-    /** « Terminé » : retour à l'onglet actif du groupe, sinon à la Bible. */
+    fun newTab() {
+        if (ui.shelf == RecentsShelf.CHUQQOT) onHuqqot(true) else onNouvelOnglet()
+    }
+
+    /** « Terminé » : retour à l'onglet actif du groupe, sinon à la Bible ; côté Ḥuqqot, à leur onglet. */
     fun retourALaLecture() {
+        if (ui.shelf == RecentsShelf.CHUQQOT) {
+            onHuqqot(false)
+            return
+        }
         val actif = model.current.activeTab
         if (actif != null) toucher(actif) else onBible()
     }
@@ -867,7 +911,8 @@ public fun RecentsTab(
         // de l'onglet ; on cherche par tous les noms du livre, comme iOS
         // (`searchableNames`) : ONT, français, pont, nom court.
         val requete = SearchEngine.foldQuery((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
-        val visibles = groupe.tabs.filter { tab ->
+        val shelved = groupe.tabs.filter(shelf::holds)
+        val visibles = shelved.filter { tab ->
             if (requete.isEmpty()) return@filter true
             tab.chuqqahId?.let { return@filter SearchEngine.fold(ctx.titleOfChuqqah(it)).contains(requete) }
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
@@ -877,14 +922,15 @@ public fun RecentsTab(
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
         val repere = remember { RepereDePage() }
-        val etatDeGrille = rememberLazyGridState()
+        // Une grille par côté : changer de côté montre ses premières cartes.
+        val etatDeGrille = key(shelf) { rememberLazyGridState() }
         SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
         // **Un tri choisi, ou une carte passée en tête, se voit depuis le haut.**
         // La grille reste sinon accrochée à son ancienne première carte, et les
         // nouvelles sont au-dessus, hors champ.
         val firstId = grille.firstOrNull()?.id
-        var seen by remember { mutableStateOf(groupe.order to firstId) }
-        LaunchedEffect(groupe.order, firstId) {
+        var seen by remember(shelf) { mutableStateOf(groupe.order to firstId) }
+        LaunchedEffect(shelf, groupe.order, firstId) {
             val (seenOrder, seenFirstId) = seen
             seen = groupe.order to firstId
             val chosen = groupe.order != seenOrder
@@ -902,6 +948,18 @@ public fun RecentsTab(
                 // Le titre du groupe vit dans la grande barre repliable de la
                 // racine (`RecentsBarTitle`, refonte #788), et non plus dans la
                 // page qui glisse.
+                // Le sélecteur reste hors de la grille : le titre se replie
+                // dans la barre, lui s'arrête dessous (iOS #1294).
+                val cardsToShow = stringResource(R.string.cards_to_show)
+                ONTConnectedChoice(
+                    options = RecentsShelf.entries,
+                    selected = shelf,
+                    onSelect = { ui.shelf = it },
+                    label = { stringResource(if (it == RecentsShelf.CORPUS) R.string.corpus else R.string.tab_huqqot) },
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .semantics { contentDescription = cardsToShow },
+                )
                 ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
@@ -923,7 +981,7 @@ public fun RecentsTab(
                                 livre = ctx.livreDe(tab.bookId),
                                 chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 choisie = selection?.contains(tab.id),
-                                active = selection == null && tab.id == groupe.activeTab?.id,
+                                active = selection == null && tab.id == shelf.tabInReading(groupe)?.id,
                                 onCadre = { cadres[tab.id] = it },
                                 onClick = { toucher(tab) },
                                 menu = { ouvert, fermerMenu ->
@@ -999,16 +1057,17 @@ public fun RecentsTab(
                         item(key = "+") {
                             Apparition(grille.size, mouvementReduit) {
                                 CarteNouvelle(
+                                    label = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
                                     onCadre = { cadres["+"] = it },
-                                    onClick = { entrer("+", onNouvelOnglet) },
+                                    onClick = { entrer("+", ::newTab) },
                                 )
                             }
                         }
                     }
-                    if (groupe.tabs.isEmpty()) {
+                    if (shelved.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                stringResource(R.string.recents_hint),
+                                stringResource(if (shelf == RecentsShelf.CORPUS) R.string.recents_hint else R.string.recents_huqqot_hint),
                                 fontSize = 13.sp,
                                 color = ONTColors.inkSoft(theme),
                                 textAlign = TextAlign.Center,
@@ -1021,17 +1080,20 @@ public fun RecentsTab(
 
             // Le liseré de l'onglet actif : un seul par page, posé sur la carte
             // active, qui glisse de l'une à l'autre (iOS #640).
-            val actifDeLaGrille = groupe.activeTab?.id?.takeIf { id -> selection == null && grille.any { it.id == id } }
+            val actifDeLaGrille = shelf.tabInReading(groupe)?.id?.takeIf { id -> selection == null && grille.any { it.id == id } }
             // Les cadres sont mesurés **par rapport à la page** : quand elle
             // glisse, ils ne changent pas. Mesurés par rapport à l'écran, le
             // décalage de la page (posé par `offset {}`) ne rafraîchissait pas
             // l'origine de la page, et le liseré se déplaçait deux fois.
-            LisereActif(
-                id = actifDeLaGrille,
-                cible = actifDeLaGrille?.let { cadresDePage[it] },
-                fenetre = cadresDeGrille[groupe.id],
-                mouvementReduit = mouvementReduit,
-            )
+            // D'un côté à l'autre, c'est un autre liseré : il ne traverse pas.
+            key(shelf) {
+                LisereActif(
+                    id = actifDeLaGrille,
+                    cible = actifDeLaGrille?.let { cadresDePage[it] },
+                    fenetre = cadresDeGrille[groupe.id],
+                    mouvementReduit = mouvementReduit,
+                )
+            }
         }
         }
     }
@@ -1110,7 +1172,8 @@ public fun RecentsTab(
             } else BarreExpressiveDesGroupes(
                 modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
                 model = model,
-                nouvelOnglet = { entrer("+", onNouvelOnglet) },
+                newTabLabel = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
+                nouvelOnglet = { entrer("+", ::newTab) },
                 termine = { retourALaLecture() },
                 gererLesGroupes = { ui.managingGroups = true },
                 enSelection = selection != null,
@@ -1293,7 +1356,7 @@ private fun MenuDeCarte(
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.close_other_tabs), color = rouge) },
-            onClick = { fermerMenu(); model.closeOthers(tab.id) },
+            onClick = { fermerMenu(); model.closeOthers(tab.id, ui.shown(model).map { it.id }.toSet()) },
         )
     }
     MenuDeplacer(ouvert && deplacer, { deplacer = false; fermerMenu() }, setOf(tab.id), ui, model)
@@ -1951,10 +2014,9 @@ private fun Apparition(rang: Int, mouvementReduit: Boolean, contenu: @Composable
 }
 
 @Composable
-private fun CarteNouvelle(onCadre: (Rect) -> Unit, onClick: () -> Unit) {
+private fun CarteNouvelle(label: String, onCadre: (Rect) -> Unit, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     val hauteurMin = (170f * LocalDensity.current.fontScale).dp
-    val nom = stringResource(R.string.new_tab)
     val encre = ONTColors.ink(theme).copy(alpha = 0.18f)
     Box(
         Modifier
@@ -1972,7 +2034,7 @@ private fun CarteNouvelle(onCadre: (Rect) -> Unit, onClick: () -> Unit) {
                 )
             }
             .clickable(onClick = onClick)
-            .semantics { contentDescription = nom },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Add, contentDescription = null, tint = ONTColors.accent(theme), modifier = Modifier.size(34.dp))
@@ -2043,7 +2105,7 @@ private fun MenuDeLaCapsule(
     onRemiseAuSommaire: () -> Unit,
 ) {
     val contexte = LocalContext.current
-    val tous = model.current.tabs
+    val tous = ui.shown(model)
     val rouge = MaterialTheme.colorScheme.error
     var tri by remember { mutableStateOf(false) }
     DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
@@ -2078,8 +2140,8 @@ private fun MenuDeLaCapsule(
             enabled = tous.isNotEmpty(),
             onClick = {
                 fermer()
-                model.closeAll()
-                onRemiseAuSommaire()
+                model.close(tous.map { it.id }.toSet())
+                if (model.hasNoCorpusTab()) onRemiseAuSommaire()
             },
         )
     }

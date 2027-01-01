@@ -199,6 +199,10 @@
     <string name="group_name">שם הקבוצה</string>
     <string name="create">יצירה</string>
     <string name="close_tab">סגירת הכרטיסייה</string>
+    <string name="corpus">קורפוס</string>
+    <string name="cards_to_show">כרטיסים להצגה</string>
+    <string name="recents_huqqot_hint">החקות שנפתחות מופיעות כאן.</string>
+    <string name="choose_huqqah">בחירת חקה</string>
     <string name="new_tab">כרטיסייה חדשה</string>
     <string name="recents_hint">תוצאות החיפוש נפתחות כאן, לצד הקריאה הנוכחית.</string>
     <string name="copy_reference">העתקת ההפניה</string>

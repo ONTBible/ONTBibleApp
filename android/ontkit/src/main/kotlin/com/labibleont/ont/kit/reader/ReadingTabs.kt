@@ -77,6 +77,12 @@ public data class ReadingTabGroup(
     /** Le principal est le seul au nom vide. */
     val isMain: Boolean get() = name.isEmpty()
     val activeTab: ReadingTab? get() = tabs.firstOrNull { it.id == activeTabId }
+
+    /**
+     * **La ḥuqqah en lecture** : la dernière ouverte (iOS #1292). Rien à retenir
+     * de plus que les dates, et la fermer désigne d'elle-même la précédente.
+     */
+    val chuqqahInReading: ReadingTab? get() = tabs.filter { it.chuqqahId != null }.maxByOrNull { it.lastOpenedAt }
     internal val firstTabForTheBible: String? get() = tabs.firstOrNull { it.canBeActive }?.id
 
     /**
@@ -226,10 +232,11 @@ public class ReadingTabs private constructor(
     public fun close(ids: Set<String>): ReadingTabs = mapGroups { it.without(ids) }
 
     /** Ferme tous les onglets du groupe courant sauf [tabId] — et les épinglés. */
-    public fun closeOthers(tabId: String): ReadingTabs {
+    public fun closeOthers(tabId: String, among: Set<String>? = null): ReadingTabs {
         val g = current
         if (g.tabs.none { it.id == tabId }) return this
-        val reste = g.tabs.filter { it.id == tabId || it.isPinned }
+        // `among` : les cartes qu'on voit. Les autres ne bougent pas.
+        val reste = g.tabs.filter { it.id == tabId || it.isPinned || (among != null && it.id !in among) }
         val actif = g.activeTabId?.takeIf { a -> reste.any { it.id == a } }
             ?: tabId.takeIf { g.activeTabId != null && reste.any { it.id == tabId && it.canBeActive } }
             ?: reste.firstOrNull { it.canBeActive }?.id
