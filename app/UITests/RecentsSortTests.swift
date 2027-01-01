@@ -3,9 +3,8 @@ import XCTest
 /// **Trier par dernière ouverture, et garder ce tri** (#1270) : la carte où
 /// l'on vient d'entrer est la première au retour, sans retrier.
 final class RecentsSortTests: XCTestCase {
-    func testTheCardJustOpenedComesFirst() {
-        let app = XCUIApplication.ontRecentsWithTabs(
-            arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
+    func testTheCardJustOpenedComesFirst() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         sleep(3)
         openTheSortMenu(in: app)
         XCTAssertTrue(app.buttons["Date d'ajout"].exists, "« Date d'ajout » manque au tri")
@@ -32,9 +31,8 @@ final class RecentsSortTests: XCTestCase {
     }
 
     /// Déplacer une carte met la coche sur « Manuel » (Gloire, 1/01/27).
-    func testMovingACardTurnsTheSortToManual() {
-        let app = XCUIApplication.ontRecentsWithTabs(
-            arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
+    func testMovingACardTurnsTheSortToManual() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         sleep(3)
         openTheSortMenu(in: app)
         app.buttons["Dernière ouverture"].tap()
@@ -42,9 +40,9 @@ final class RecentsSortTests: XCTestCase {
         let cards = app.buttons.matching(identifier: "tab-card")
         let moved = cards.element(boundBy: 1).label
         let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.24)).press(
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.34)).press(
             forDuration: 0.7,
-            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.24)),
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.34)),
             withVelocity: 200, thenHoldForDuration: 0.5)
         sleep(2)
         XCTAssertEqual(cards.element(boundBy: 0).label, moved, "la carte portée n'a pas gardé sa place")

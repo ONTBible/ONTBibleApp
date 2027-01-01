@@ -6,8 +6,8 @@ import XCTest
 /// se filme, le test ne fait que les gestes — avec une seule vérification :
 /// aucun champ de recherche du système n'apparaît en sélection.
 final class TabSelectionRecordingTests: XCTestCase {
-    func testEnterAndLeaveSelection() {
-        let app = XCUIApplication.ontRecentsWithTabs()
+    func testEnterAndLeaveSelection() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         let select = app.buttons["options-menu"]
         XCTAssertTrue(select.waitForExistence(timeout: 20), "le menu de Récents est introuvable")
         sleep(5)
@@ -36,8 +36,8 @@ final class TabSelectionRecordingTests: XCTestCase {
     /// Il faut au simulateur deux groupes qui ont chacun une carte. Le
     /// français est imposé : les libellés lus ici ne doivent pas dépendre de
     /// la langue du simulateur.
-    func testSelectionSurvivesSwitchingGroups() {
-        let app = XCUIApplication.ontRecentsWithTwoGroups()
+    func testSelectionSurvivesSwitchingGroups() throws {
+        let app = try XCUIApplication.ontRecentsWithTwoGroups()
         let options = app.buttons["options-menu"]
         XCTAssertTrue(options.waitForExistence(timeout: 20), "le menu de Récents est introuvable")
         sleep(5)
@@ -88,8 +88,8 @@ final class TabSelectionRecordingTests: XCTestCase {
     /// **L'appui long sur la capsule des groupes, comme chez Safari** (Gloire,
     /// 16/12/26) : son menu propose de sélectionner des onglets, et le choix
     /// ouvre la sélection.
-    func testLongPressingTheGroupBarOffersSafarisMenu() {
-        let app = XCUIApplication.ontRecentsWithTabs(arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
+    func testLongPressingTheGroupBarOffersSafarisMenu() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         let bar = app.otherElements["group-switcher"]
         XCTAssertTrue(bar.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
         sleep(4)

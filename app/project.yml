@@ -196,6 +196,11 @@ targets:
         # **chaque** envoi et bloque la distribution tant qu'on n'a pas répondu.
         ITSAppUsesNonExemptEncryption: false
 
+        # **120 images par seconde sur un iPhone Pro.** Sans cette clé, iOS
+        # borne à 60 tout mouvement que l'app dessine elle-même — les groupes de
+        # Récents sous le doigt, à côté d'un défilement du système à 120 (#1305).
+        CADisableMinimumFrameDurationOnPhone: true
+
         CFBundleDisplayName: La Bible ONT
 
         # La version publique — **à monter dès qu'Apple a approuvé la

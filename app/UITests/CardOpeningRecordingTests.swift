@@ -4,9 +4,8 @@ import XCTest
 /// sur son verset. Une prise : le simulateur se filme, le test fait le geste,
 /// sur une carte lue bien plus bas que le début — c'est là que ça sautait.
 final class CardOpeningRecordingTests: XCTestCase {
-    func testOpenACardReadFarDown() {
-        let app = XCUIApplication.ontRecentsWithTabs(
-            arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
+    func testOpenACardReadFarDown() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         sleep(2)
         let card = app.buttons.matching(identifier: "tab-card").element(boundBy: 0)
         card.tap()
