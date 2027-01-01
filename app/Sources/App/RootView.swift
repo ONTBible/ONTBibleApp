@@ -757,7 +757,7 @@ private struct OngletsFixes: TabContent {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
         }
         // Les passages ouverts et leurs groupes. Voir `RecentsTab`.
-        Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
+        Tab("Lectures", systemImage: "book.pages.fill", value: Router.TabID.recents) {
             AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {

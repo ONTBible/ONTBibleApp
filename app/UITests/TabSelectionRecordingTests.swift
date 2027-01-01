@@ -13,8 +13,8 @@ final class TabSelectionRecordingTests: XCTestCase {
         sleep(5)
         // « Sélectionner » est dans le menu « … », comme chez Safari.
         select.tap()
-        let entry = app.buttons["Sélectionner des onglets"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des onglets » n'est pas dans le menu")
+        let entry = app.buttons["Sélectionner des lectures"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des lectures » n'est pas dans le menu")
         entry.tap()
         let done = app.buttons["done-selecting-button"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "la sélection ne s'est pas ouverte")
@@ -42,8 +42,8 @@ final class TabSelectionRecordingTests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 20), "le menu de Récents est introuvable")
         sleep(5)
         options.tap()
-        let entry = app.buttons["Sélectionner des onglets"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des onglets » n'est pas dans le menu")
+        let entry = app.buttons["Sélectionner des lectures"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "« Sélectionner des lectures » n'est pas dans le menu")
         entry.tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5), "la sélection ne s'est pas ouverte")
         sleep(2)
@@ -94,11 +94,41 @@ final class TabSelectionRecordingTests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
         sleep(4)
         bar.press(forDuration: 1.2)
-        for entry in ["Gérer les groupes", "Sélectionner des onglets", "Copier les références"] {
+        for entry in ["Gérer les groupes", "Sélectionner des lectures", "Copier les références"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » manque au menu de la capsule")
         }
-        app.buttons["Sélectionner des onglets"].tap()
+        app.buttons["Sélectionner des lectures"].tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5), "la sélection ne s'est pas ouverte")
         app.buttons["done-selecting-button"].tap()
+    }
+
+    /// À l'appui long, la pastille grossit seule : la barre, elle, ne bouge
+    /// pas (#1324). Et un simple toucher ouvre toujours « Gérer les groupes ».
+    func testLongPressingTheLensLeavesTheBarInPlace() throws {
+        let app = try XCUIApplication.ontRecents(groups: [
+            ("", XCUIApplication.chaptersForTabs), ("Matin", [XCUIApplication.chaptersForTabs[1]]),
+        ])
+        let bar = app.otherElements["group-switcher"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20))
+        let place = bar.frame
+        // Le nom choisi est à gauche de la barre quand d'autres le suivent.
+        let lens = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        lens.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Copier les références"].waitForExistence(timeout: 5), "le menu n'est pas là")
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "menu de la pastille"
+        image.lifetime = .keepAlways
+        add(image)
+        XCTAssertEqual(bar.frame, place, "la barre a bougé")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(2)
+        // Le menu se rouvre, et le doigt levé ne compte pas pour un toucher.
+        lens.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Copier les références"].waitForExistence(timeout: 5), "le menu ne se rouvre pas")
+        XCTAssertFalse(app.staticTexts["Groupes"].exists, "l'appui long a compté pour un toucher")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(2)
+        lens.tap()
+        XCTAssertTrue(app.staticTexts["Groupes"].waitForExistence(timeout: 5), "un toucher n'ouvre plus la liste")
     }
 }

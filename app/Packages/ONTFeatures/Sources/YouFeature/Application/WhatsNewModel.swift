@@ -58,8 +58,8 @@ public struct ReleaseNotes: Sendable {
             highlights += [
                 Highlight(
                     symbol: "square.on.square",
-                    title: String(localized: "Des groupes dans Récents"),
-                    text: String(localized: "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur.")),
+                    title: String(localized: "Des groupes dans Lectures"),
+                    text: String(localized: "Rangez vos lectures en groupes, et remettez à sa place celle que vous avez retirée par erreur.")),
                 Highlight(
                     symbol: "camera.viewfinder",
                     title: String(localized: "La fiche entière en une capture"),

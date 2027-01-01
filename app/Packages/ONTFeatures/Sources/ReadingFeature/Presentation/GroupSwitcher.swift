@@ -33,8 +33,13 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// défilement, et aux mêmes temps (vidéo de Gloire, 20 h 45, 60 i/s : le
     /// `+` y revient de 49 à 187 px en 0,6 s, la courbe du lâcher).
     let isSelecting: Bool
-    /// L'appui long sur la capsule — le menu de Safari, que Récents compose.
+    /// Le menu de l'appui long, que Récents compose — en actions pour
+    /// VoiceOver, et tel quel sur Mac.
     let capsuleMenu: () -> CapsuleMenu
+    #if os(iOS)
+        /// Le même, pour le bouton de la pastille.
+        private var lensMenu: @MainActor () -> UIMenu = { UIMenu() }
+    #endif
 
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
@@ -56,6 +61,14 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         self.isSelecting = isSelecting
         self.capsuleMenu = capsuleMenu
     }
+
+    #if os(iOS)
+        func lensMenu(_ menu: @escaping @MainActor () -> UIMenu) -> Self {
+            var bar = self
+            bar.lensMenu = menu
+            return bar
+        }
+    #endif
 
     /// Entrer en sélection ouvre la barre comme un geste ; en sortir la
     /// referme comme un lâcher — la capsule d'abord, la translation ensuite.
@@ -122,6 +135,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// d'abord en lentille, puis la capsule s'élargit ; au lâcher, la lentille
     /// se dégonfle, puis la capsule se rétracte.
     @State private var isLensShown = false
+    /// Le doigt encore posé a ouvert le menu.
+    @State private var isMenuOpened = false
+    #if os(iOS)
+        @State private var menuPresenter = LensMenu.Presenter()
+    #endif
+    private static var menuAnchorHeight: CGFloat { 12 }
     @State private var isExpanded = false
     /// **La capsule reste large ~1 s après le lâcher**, mesuré sur les trois
     /// gestes de la vidéo de Safari (0,7 à 1,3 s) ; un nouveau geste pendant
@@ -142,9 +161,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// noms se rétractent d'un trait.
     @State private var glassLift: CGFloat = 1
 
-    /// **×1,14** : la pastille et toute la rangée des noms grossissent
-    /// ensemble au départ du geste — mesuré sur Safari, la pastille passe de
-    /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
+    /// **×1,14** : la pastille et le nom qu'elle porte grossissent ensemble
+    /// au départ du geste — mesuré sur Safari, la pastille passe de 370 à
+    /// 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
     private static var lift: CGFloat { GroupSwitcherMetrics.lift }
     private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
@@ -187,7 +206,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         // les mêmes bords.
         ZStack {
             HStack {
-                RoundGlassButton(systemImage: "plus", label: Text("Nouvel onglet"), action: newTab)
+                RoundGlassButton(systemImage: "plus", label: Text("Nouvelle lecture"), action: newTab)
                     // Dans la cascade d'apparition de Récents : `+`, la
                     // capsule, puis `✓`.
                     .ontApparition(0)
@@ -231,6 +250,21 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         return min(0.12, GroupRowLayout.restingFade / width)
     }
 
+    /// **L'appui long** : un demi-seconde sans glisser, et le menu sort de la
+    /// pastille, qui se dégonfle (0,55 s chez Safari).
+    private func waitForLongPress() {
+        #if os(iOS)
+            let number = gestureNumber
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard isTouching, isLensShown, dragStart == nil, number == gestureNumber else { return }
+                isMenuOpened = true
+                menuPresenter.present()
+                settle(on: pager.heading)
+            }
+        #endif
+    }
+
     /// Rend la barre à son repos, quel que soit le geste resté en suspens.
     ///
     /// Sans cela, une position tenue sous le doigt survivait à la liste qui
@@ -243,14 +277,23 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             dragStart = nil
             overscroll = 0
             isLensShown = false
-            glassLift = 1
             isExpanded = isSelecting
             isCentered = isSelecting
         }
+        withAnimation(glassRebound) { glassLift = 1 }
     }
+
+    /// Le verre qui se dégonfle : 0,24 s jusqu'au creux, sous sa taille de
+    /// repos, posé à 0,43 s.
+    private var glassRebound: Animation? { reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41) }
 
     private var currentRank: Int {
         recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0
+    }
+
+    /// Du milieu de la barre au milieu de la pastille.
+    private func lensOffset(in width: CGFloat) -> CGFloat {
+        isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - rowCenter(at: pager.position))
     }
 
     private var capsule: some View {
@@ -266,17 +309,18 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             let center = rowCenter(at: pager.position)
             let held = -center
             // À part, pour s'animer seul quand la rangée se centre ou se cale.
-            let rest = isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - center)
+            let rest = lensOffset(in: width)
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
             let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupLens
             row(measured: true, held: held)
-                .modifier(AnimatedShift(x: rest))
                 .frame(width: barWidth, height: height)
-                // Autour du centre, où se tient la lentille : le nom choisi
-                // y reste, et ses voisins s'écartent.
-                .scaleEffect(lift, anchor: .center)
+                // **Placée comme sa copie dans la loupe**, en un seul bloc :
+                // sans quoi elle saute à sa place pendant que la copie y
+                // glisse, et le nom se voit en double au bord.
+                .geometryGroup()
+                .modifier(AnimatedShift(x: rest))
             // Les voisins coupés en fondu aux bords, comme Safari.
             .mask(
                 LinearGradient(
@@ -287,13 +331,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                         .init(color: .clear, location: 1),
                     ], startPoint: .leading, endPoint: .trailing
                 )
-                // **Passé le cran, la pastille n'est plus sur rien** : le nom
-                // ne se voit plus à travers elle, même s'il est trop long pour
-                // en être déjà sorti.
+                // **La pastille est une loupe** : elle seule montre ce qu'elle
+                // recouvre, grossi. Autour, rien ne change de taille (Safari,
+                // vidéo de Gloire du 1/01/27, 19 h 37).
                 .overlay {
                     lensShape(selectedWidth: lensLabelWidth)
                         .modifier(AnimatedShift(x: rest))
-                        .opacity(pager.isAttracted ? 1 : 0)
                         .blendMode(.destinationOut)
                 }
                 .compositingGroup()
@@ -316,27 +359,41 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // couvre plusieurs groupes et survit au passage de l'un à
             // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(gestures(rowMiddle: held + overscroll + rest))
-            // L'appui long passe la main au menu : le geste est alors annulé,
-            // et `onEnded` ne vient jamais.
+            // Un geste annulé par le système n'appelle jamais `onEnded`.
             .onChange(of: isTouching) { _, touching in
-                guard !touching else { return }
+                guard !touching else { return waitForLongPress() }
+                isMenuOpened = false
                 Task { @MainActor in if isLensShown { settle(on: pager.heading) } }
             }
             .onChange(of: recents.tabs.groups.map(\.id)) { settle(on: currentRank) }
-            // L'appui long de Safari — composé par Récents.
-            .contextMenu { capsuleMenu() }
+            #if os(macOS)
+                .contextMenu { capsuleMenu() }
+            #endif
             .onAppear { if isSelecting { isExpanded = true; isCentered = true } }
             .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
         }
         .frame(height: height)
         .modifier(GlassShape(shape: Capsule(), isInteractive: false))
+        #if os(iOS)
+            .overlay(alignment: .top) {
+                // Au-dessus de la barre : le menu s'aligne sur le bas de son
+                // bouton, et la couvrirait.
+                LensMenu(presenter: menuPresenter, menu: lensMenu)
+                    .frame(width: (names.indices.contains(currentRank) ? names[currentRank] : 0) + spacing.xl,
+                        height: Self.menuAnchorHeight)
+                    .offset(x: lensOffset(in: width), y: -Self.menuAnchorHeight - 8)
+                    .allowsHitTesting(false)
+            }
+            .sensoryFeedback(.impact, trigger: isMenuOpened) { _, isOpened in isOpened }
+        #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Groupes d'onglets"))
+        .accessibilityLabel(Text("Groupes"))
         .accessibilityIdentifier("group-switcher")
         .accessibilityValue(Text(RecentsTab.title(of: recents.current)))
         .accessibilityAdjustableAction { direction in
             step(direction == .increment ? 1 : -1)
         }
+        .accessibilityActions { capsuleMenu() }
     }
 
     /// **Ce qui passe sous la lentille devient blanc**, même un nom à moitié
@@ -346,8 +403,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// à 80 % du blanc — chez Safari, 134 au repos contre 154 sous la lentille
     /// et 92 pour ses voisins.
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
-        if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
-        return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
+        guard isInLens else { return AnyShapeStyle(.secondary) }
+        return isLensShown || !isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.8))
     }
 
     /// La rangée, placée depuis le milieu de la barre.
@@ -419,8 +476,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// lentille de lui-même, puis suit le doigt (Safari, 60 i/s, vidéos de
     /// Gloire du 1/01/27).
     private var newGroupDistance: CGFloat {
-        let farthest = capsuleWidth / 2 / Self.lift - Self.newGroupWidth
-        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 35 * pager.pull
+        let farthest = capsuleWidth / 2 - Self.newGroupWidth
+        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 40 * pager.pull
         let trailing = newGroupSpan * pager.pull + waiting
         return trailing + (newGroupSpan - trailing) * pager.attraction
     }
@@ -441,12 +498,14 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 .modifier(LensGlass(size: glassSize(selectedWidth: selectedWidth)))
                 .animation(lensResize, value: pager.nearest)
                 .modifier(AnimatedShift(x: rest))
-            // La rangée, au même grossissement que celle de fond, nette par
-            // dessus le verre et découpée à sa forme.
+            // La rangée, grossie, nette par dessus le verre et découpée à sa
+            // forme.
             row(measured: false, held: held)
-                .modifier(AnimatedShift(x: rest))
                 .frame(width: barWidth, height: height)
+                // Autour du milieu de la loupe, qui n'est pas toujours celui
+                // de la barre.
                 .scaleEffect(lift, anchor: .center)
+                .modifier(AnimatedShift(x: rest))
                 .mask(lensShape(selectedWidth: selectedWidth).modifier(AnimatedShift(x: rest)))
         }
         .frame(width: barWidth, height: height)
@@ -533,6 +592,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // **Le doigt se pose : la lentille gonfle** — chez Safari, à
                 // 3,43 s, avant tout défilement. Un simple toucher la fait
                 // gonfler puis dégonfler : c'est le rebond de la pastille.
+                guard !isMenuOpened else { return }
                 if !isLensShown && dragStart == nil {
                     gestureNumber += 1
                     // La page encore en route s'arrête sous le doigt.
@@ -554,9 +614,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // **La rangée suit le doigt**, comme chez Safari : doigt vers
                 // la droite, elle part à droite et le groupe de gauche vient au
                 // centre.
-                // **Exactement sous le doigt** : la rangée est grossie de ×1,14
-                // autour du centre, donc un déplacement s'y voit ×1,14. On le
-                // divise d'autant — sinon elle allait plus vite que le doigt
+                // **Exactement sous le doigt** : la loupe grossit ×1,14, donc un
+                // déplacement s'y voit ×1,14. On le divise d'autant — sinon elle allait plus vite que le doigt
                 // (« trop rapide, il faut qu'il suive exactement le doigt »).
                 let wanted = dragStart - readingDirection * value.translation.width / Self.lift
                 let lastGroup = groupStops.last ?? 0
@@ -572,6 +631,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 pager.move(to: position(ofRowPoint: reached))
             }
             .onEnded { value in
+                // Le doigt qui a ouvert le menu se lève : ce n'est pas un
+                // toucher.
+                guard !isMenuOpened else { return }
                 if dragStart != nil, pager.position > Double(recents.tabs.groups.count - 1) {
                     releasePastTheLast()
                 } else if let dragStart {
@@ -599,14 +661,11 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     dragStart = nil
                     overscroll = 0
                 }
-                // **Le verre, lui, rebondit** : 0,24 s jusqu'au creux, sous sa
-                // taille de repos, posé à 0,43 s. Lancé en dernier : sa largeur
+                // **Le verre, lui, rebondit.** Lancé en dernier : sa largeur
                 // dépend aussi du nom sous la lentille, et c'est la dernière
                 // transaction qui anime un attribut — avant, le ressort sans
                 // rebond du défilement écrasait celui-ci.
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
-                    glassLift = 1
-                }
+                withAnimation(glassRebound) { glassLift = 1 }
                 close()
             }
     }
@@ -822,5 +881,5 @@ enum GroupSwitcherMetrics {
     /// et un peu d'air.
     static let newGroupReach: CGFloat = 48
     /// Où le « + » attend, depuis le milieu de la barre.
-    static let newGroupWait: CGFloat = 122
+    static let newGroupWait: CGFloat = 139
 }
