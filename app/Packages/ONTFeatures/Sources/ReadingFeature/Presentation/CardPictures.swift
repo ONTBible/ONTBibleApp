@@ -138,6 +138,15 @@
         /// Hors du téléphone, une carte montre la page d'un iPhone : à la
         /// largeur d'un iPad, son texte serait illisible.
         private static let cardPageWidth: CGFloat = 402
+        /// Le numéro de la façon de photographier : l'augmenter fait reprendre
+        /// toutes les photos. 2, le 1/01/27 : toujours debout (#1299).
+        static let edition = 2
+
+        /// **Un téléphone couché ne photographie pas** : la page en largeur,
+        /// tassée dans une carte en hauteur, était minuscule et coupée.
+        private static func isUpright(_ window: UIWindow) -> Bool {
+            window.traitCollection.userInterfaceIdiom != .phone || window.bounds.height > window.bounds.width
+        }
 
         static func pageWidth(in window: UIWindow) -> CGFloat {
             window.traitCollection.userInterfaceIdiom == .phone ? window.bounds.width : cardPageWidth
@@ -147,6 +156,7 @@
         static func picture(
             of page: some View, arrival: CoveredArrival, paper: Color, in window: UIWindow
         ) async -> PagePicture? {
+            guard isUpright(window) else { return nil }
             let controller = UINavigationController(rootViewController: UIHostingController(rootView: page))
             controller.overrideUserInterfaceStyle = window.traitCollection.userInterfaceStyle
             controller.view.frame = CGRect(x: 0, y: 0, width: pageWidth(in: window), height: window.bounds.height)
@@ -164,7 +174,7 @@
             await arrival.untilSettled(by: .now + .seconds(2))
             // La position visée n'est peinte qu'à l'image d'après.
             try? await Task.sleep(for: .milliseconds(34))
-            guard !Task.isCancelled, let scroll = scrollView(in: controller.view) else { return nil }
+            guard !Task.isCancelled, isUpright(window), let scroll = scrollView(in: controller.view) else { return nil }
 
             let size = controller.view.bounds.size
             let format = UIGraphicsImageRendererFormat()
