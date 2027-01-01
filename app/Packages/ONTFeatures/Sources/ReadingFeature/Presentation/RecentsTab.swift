@@ -98,6 +98,12 @@ public struct RecentsTab: View {
     /// La carte soulevée par un glissement : elle passe au-dessus de ses
     /// voisines, qu'elle survole en allant vers la gauche.
     @State private var lifted: UUID?
+    /// La carte que son menu a soulevée : sa case se vide le temps du menu,
+    /// sans quoi son liseré restait en bas quand sa page montait.
+    @State private var raisedByMenu: UUID?
+    /// La carte vers laquelle le liseré glisse : elle attend qu'il arrive
+    /// pour porter le sien.
+    @State private var outlineDestination: UUID?
     /// Ce qui fait vibrer la copie — un compteur, pour que deux copies de
     /// suite vibrent deux fois.
     @State private var copies = 0
@@ -572,6 +578,10 @@ public struct RecentsTab: View {
     /// l'autre — le liseré sautait. Ici, un seul liseré, posé sur le cadre de
     /// la carte active : quand elle change, c'est sa position qui s'anime, et
     /// il glisse de l'ancienne carte à la nouvelle (Gloire, 16/12/26).
+    ///
+    /// **Le temps du trajet seulement.** Posé, il est à la carte : elle cède
+    /// sous le doigt, se glisse, se soulève, et un liseré resté à la page n'en
+    /// suivait rien (« le liseré est immobile », Gloire, 1/01/27).
     @ViewBuilder
     private func activeOutline(of group: ReadingTabGroup) -> some View {
         if selection == nil, let active = shelf.tabInReading(of: group), dragging != active.id,
@@ -583,24 +593,29 @@ public struct RecentsTab: View {
                 let start = layoutDirection == .rightToLeft ? bounds.maxX - frame.maxX : frame.minX - bounds.minX
                 // Épinglée, la carte est une capsule.
                 let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
-                RoundedRectangle(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
-                    .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
-                    // Une lueur dorée : le relief d'un objet qui se déplace,
-                    // plutôt que d'un trait qui saute.
-                    .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
+                let isTravelling = outlineDestination == active.id
+                ReadingOutline(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card)
                     .frame(width: frame.width, height: height)
                     .offset(x: start, y: frame.minY - bounds.minY)
                     .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
+                    .opacity(isTravelling ? 1 : 0)
+                    .animation(nil, value: isTravelling)
+                    .onChange(of: active.id) { _, destination in sendOutline(to: destination) }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .transition(.opacity)
-            // **Il arrive avec sa carte** : les cartes entrent en cascade, et
-            // sans lui, un cadre vide traversait seul l'écran au retour de la
-            // lecture (film du 30/12/26, #1097).
-            .ontApparition(gridTabs(group).firstIndex { $0.id == active.id } ?? 0)
             // D'un côté à l'autre, c'est un autre liseré : il ne traverse pas.
             .id(shelf)
+        }
+    }
+
+    private func sendOutline(to card: UUID) {
+        guard !reduceMotion else { return }
+        outlineDestination = card
+        Task {
+            // Un ressort de 0,6 s dépasse et revient : on le laisse se poser.
+            try? await Task.sleep(for: .milliseconds(900))
+            if outlineDestination == card { outlineDestination = nil }
         }
     }
 
@@ -803,7 +818,8 @@ public struct RecentsTab: View {
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
             showsActive: selection == nil,
-            isHeld: dragging == tab.id,
+            isOutlineArriving: outlineDestination == tab.id,
+            isHeld: dragging == tab.id || raisedByMenu == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped,
             picture: picture(of: tab)
         )
@@ -815,6 +831,9 @@ public struct RecentsTab: View {
                     tab: tab.id, canDrag: canReorder,
                     image: { liftImage(of: tab) },
                     menu: { selection == nil ? cardUIMenu(tab) : nil },
+                    menuRaised: { isRaised in
+                        if isRaised { raisedByMenu = tab.id } else if raisedByMenu == tab.id { raisedByMenu = nil }
+                    },
                     lifted: { touch in
                         // Du doigt au centre de la vignette : où on l'a saisie.
                         if let center = faceCenter(of: tab.id) {
@@ -861,7 +880,8 @@ public struct RecentsTab: View {
         let renderer = ImageRenderer(
             content:
                 TabCard(
-                    tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true,
+                    tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in },
+                    isActive: tabIdsInReading.contains(tab.id), showsActive: selection == nil, isLiftImage: true,
                     picture: picture(of: tab))
                 .frame(width: cardFrames[tab.id]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
@@ -1030,6 +1050,8 @@ public struct RecentsTab: View {
                     PinnedPill(
                         tab: tab,
                         isSelected: selection.map { $0.contains(tab.id) },
+                        isOutlined: selection == nil && tabIdsInReading.contains(tab.id)
+                            && outlineDestination != tab.id,
                         open: { tapped(tab) }
                     )
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
@@ -1976,6 +1998,8 @@ struct TabCard: View {
     /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
     /// comme si on venait de la choisir.
     var showsActive = true
+    /// Le liseré glisse encore vers elle, dessiné par la page.
+    var isOutlineArriving = false
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -2027,7 +2051,6 @@ struct TabCard: View {
 
     /// L'onglet actif, repère montré.
     private var isMarkedActive: Bool { isActive && showsActive }
-
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -2148,6 +2171,11 @@ struct TabCard: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 3)
+                }
+                .overlay {
+                    ReadingOutline(cornerRadius: ONTRadius.card)
+                        .opacity(isMarkedActive && !isOutlineArriving ? 1 : 0)
+                        .animation(nil, value: isOutlineArriving)
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
@@ -2314,11 +2342,27 @@ struct TabCard: View {
     }
 }
 
+/// **Le liseré de la lecture en cours.** Une lueur dorée l'accompagne : le
+/// relief d'un objet qui se déplace, plutôt que d'un trait qui saute.
+private struct ReadingOutline: View {
+    @Environment(\.ontTheme) private var theme
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
+            .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
+            .allowsHitTesting(false)
+    }
+}
+
 /// Un onglet épinglé : une pastille en tête de grille, le nom court du livre
 /// et l'adresse — comme les onglets épinglés de Safari.
 private struct PinnedPill: View {
     let tab: ReadingTab
     let isSelected: Bool?
+    /// La lecture en cours.
+    let isOutlined: Bool
     let open: () -> Void
 
     @Environment(ReadingModel.self) private var model
@@ -2327,8 +2371,7 @@ private struct PinnedPill: View {
     private var spacing = ONTSpacing()
     @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
 
-    /// Un liseré pour les cartes choisies, en sélection. Celui de la carte en
-    /// lecture est dessiné par la page (`activeOutline`).
+    /// Un liseré pour les cartes choisies, en sélection.
     private var outline: Color {
         isSelected == true ? ONTColors.accent(theme.mode) : .clear
     }
@@ -2360,6 +2403,7 @@ private struct PinnedPill: View {
             .padding(.vertical, spacing.xs)
             .background(Capsule().fill(theme.ink))
             .overlay(Capsule().strokeBorder(outline, lineWidth: 2))
+            .overlay { if isOutlined { ReadingOutline(cornerRadius: 100).transition(.identity) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.ontPresse(dans: .capsule))
@@ -2434,6 +2478,8 @@ private final class DragBox {
         let image: @MainActor () -> UIImage?
         /// Le menu de la carte ; `nil` quand elle n'en a pas — en sélection.
         let menu: @MainActor () -> UIMenu?
+        /// Le menu a soulevé la vignette, ou l'a reposée.
+        let menuRaised: @MainActor (Bool) -> Void
         /// La carte se soulève ; le doigt est là, à l'écran. **Au soulèvement,
         /// pas au départ du glisser** : le système ne déclare celui-ci
         /// commencé qu'après un bon bout de chemin — une centaine de points
@@ -2530,6 +2576,21 @@ private final class DragBox {
                 dismissalPreviewForItemWithIdentifier identifier: any NSCopying
             ) -> UITargetedPreview? {
                 menuPreview(of: interaction.view)
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                host.menuRaised(true)
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                guard let animator else { return host.menuRaised(false) }
+                animator.addCompletion { [weak self] in self?.host.menuRaised(false) }
             }
 
             private func menuPreview(of view: UIView?) -> UITargetedPreview? {
