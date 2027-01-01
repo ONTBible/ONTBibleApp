@@ -1238,7 +1238,7 @@ public struct RecentsTab: View {
                 Button(arePinned ? "Désépingler" : "Épingler", systemImage: arePinned ? "pin.slash" : "pin") {
                     ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
                 }
-                Button("Copier les références", systemImage: "link") { copy(ids) }
+                Button("Copier les références", systemImage: "doc.on.doc") { copy(ids) }
             } label: {
                 Label("Options", systemImage: "ellipsis")
                     .labelStyle(.iconOnly)
@@ -1290,7 +1290,7 @@ public struct RecentsTab: View {
             .disabled(all.isEmpty)
         Divider()
         sortMenu
-        Button("Copier les références", systemImage: "link") { copy(all) }
+        Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
             .disabled(all.isEmpty)
         Divider()
         Button(role: .destructive) {
@@ -1382,7 +1382,7 @@ public struct RecentsTab: View {
         if tab.id != recents.current.activeTabId, tab.chuqqahId == nil {
             Button("En faire la lecture en cours", systemImage: "book.fill") { makeActive(tab) }
         }
-        Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
+        Button("Copier la référence", systemImage: "doc.on.doc") { copy([tab.id]) }
         if tab.isPinned {
             Button("Désépingler", systemImage: "pin.slash") {
                 ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
@@ -1427,9 +1427,20 @@ public struct RecentsTab: View {
             _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
             state: UIMenuElement.State = .off, _ run: @escaping @MainActor () -> Void
         ) -> UIAction {
-            UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes, state: state) {
-                _ in run()
-            }
+            UIAction(
+                title: title, image: menuSymbol(symbol, attributes: attributes), attributes: attributes, state: state
+            ) { _ in run() }
+        }
+
+        /// **Doré, comme dans les menus de SwiftUI** : ceux-ci prennent la
+        /// teinte de l'app, un `UIMenu` laisse ses icônes blanches, et les deux
+        /// menus de l'écran ne se ressemblaient pas (Gloire, 1/01/27). Ce qui
+        /// retire reste rouge.
+        private func menuSymbol(_ name: String, attributes: UIMenuElement.Attributes = []) -> UIImage? {
+            guard !attributes.contains(.destructive) else { return UIImage(systemName: name) }
+            let accent = UIColor(ONTColors.accent(theme.mode))
+            return UIImage(systemName: name)?.withTintColor(
+                attributes.contains(.disabled) ? accent.withAlphaComponent(0.35) : accent, renderingMode: .alwaysOriginal)
         }
 
         /// `capsuleMenu`, pour le bouton de la pastille : toute entrée ajoutée
@@ -1457,14 +1468,14 @@ public struct RecentsTab: View {
                     options: .displayInline,
                     children: [
                         UIMenu(
-                            title: String(localized: "Trier par"), image: UIImage(systemName: "arrow.up.arrow.down"),
+                            title: String(localized: "Trier par"), image: menuSymbol("arrow.up.arrow.down"),
                             children: [
                                 sort(String(localized: "Dernière ouverture"), "clock", by: .lastOpened),
                                 sort(String(localized: "Date d'ajout"), "calendar", by: .dateAdded),
                                 sort(String(localized: "Ordre du canon"), "book", by: .canon),
                                 sort(String(localized: "Manuel"), "hand.draw", by: .manual),
                             ]),
-                        action(String(localized: "Copier les références"), "link", attributes: needsCards) { copy(all) },
+                        action(String(localized: "Copier les références"), "doc.on.doc", attributes: needsCards) { copy(all) },
                     ]),
                 UIMenu(
                     options: .displayInline,
@@ -1526,12 +1537,12 @@ public struct RecentsTab: View {
                     }
                 ] : []
             return UIMenu(children: reading + [
-                action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
+                action(String(localized: "Copier la référence"), "doc.on.doc") { copy([tab.id]) },
                 pin,
             ] + duplicating + [
                 action(String(localized: "Sélectionner des lectures"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
-                    title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
+                    title: String(localized: "Déplacer vers"), image: menuSymbol("arrow.right.square"),
                     children: groups + [newGroup]),
                 closing,
             ])
@@ -2938,7 +2949,7 @@ extension GroupsList {
             Label("Partager", systemImage: "square.and.arrow.up")
         }
         .disabled(group.tabs.isEmpty)
-        Button("Copier les références", systemImage: "link") { ONTPressePapier.poser(text) }
+        Button("Copier les références", systemImage: "doc.on.doc") { ONTPressePapier.poser(text) }
             .disabled(group.tabs.isEmpty)
         if !group.isMain {
             Divider()

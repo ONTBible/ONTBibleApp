@@ -134,6 +134,12 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// Le doigt posé, su **un dixième de seconde avant** `isTouching` : ce qui
     /// se voit part d'ici, ce qui agit part du geste.
     @State private var isFingerDown = false
+    /// **Un toucher bref se voit en entier** : le doigt parti, la pastille
+    /// finit de gonfler avant de se rétracter (Gloire, 1/01/27). Chaque
+    /// contact prend un numéro ; un autre doigt annule la rétractation.
+    @State private var isDeflating = false
+    @State private var touchNumber = 0
+    @State private var inflatedAt = ContinuousClock.now
     /// **Deux temps, dans l'ordre de Safari** (60 i/s) : la pastille gonfle
     /// d'abord en lentille, puis la capsule s'élargit ; au lâcher, la lentille
     /// se dégonfle, puis la capsule se rétracte.
@@ -294,6 +300,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// dessinait sur le `+` ou sur le `✓` (#1095).
     private func settle(on rank: Int) {
         gestureNumber += 1
+        touchNumber += 1
+        isDeflating = false
         pager.settle(on: rank)
         withAnimation(spring) {
             dragStart = nil
@@ -315,10 +323,35 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// rebond de la pastille.
     private func inflate() {
         gestureNumber += 1
+        touchNumber += 1
+        isDeflating = false
+        inflatedAt = .now
         // La page encore en route s'arrête sous le doigt.
         pager.hold()
         withAnimation(reduceMotion ? nil : .spring(duration: 0.13, bounce: 0)) { isLensShown = true }
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.45)) { glassLift = Self.lift }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.45)) {
+            glassLift = GroupSwitcherMetrics.contactLift
+        }
+    }
+
+    /// **Un toucher bref** : elle gonfle jusqu'au bout, se rétracte sous sa
+    /// taille, puis revient. Rien de tel après un glissement, où l'élan dit
+    /// déjà que le geste est compris.
+    private func deflateAfterTap() {
+        let number = touchNumber
+        isDeflating = true
+        Task { @MainActor in
+            try? await Task.sleep(until: inflatedAt + .milliseconds(reduceMotion ? 0 : 190))
+            guard number == touchNumber else { return }
+            isDeflating = false
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = false }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+                glassLift = GroupSwitcherMetrics.shrunkLift
+            }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 140))
+            guard number == touchNumber else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.55)) { glassLift = 1 }
+        }
     }
 
     private func fingerMoved(isDown: Bool, to location: CGPoint) {
@@ -334,7 +367,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             return
         }
         touchPoint = readingDirection * (location.x - barMiddle)
-        guard !isMenuOpened, !isLensShown, dragStart == nil else { return }
+        guard !isMenuOpened, !isLensShown || isDeflating, dragStart == nil else { return }
         inflate()
         waitForLongPress()
     }
@@ -442,7 +475,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             .onChange(of: isTouching) { _, touching in
                 guard !touching else { return }
                 isMenuOpened = false
-                Task { @MainActor in if isLensShown { settle(on: pager.heading) } }
+                Task { @MainActor in if isLensShown, !isDeflating { settle(on: pager.heading) } }
             }
             .onChange(of: recents.tabs.groups.map(\.id)) { settle(on: currentRank) }
             #if os(macOS)
@@ -453,7 +486,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         }
         .frame(height: height)
         .background {
-            TouchGlow(x: touchPoint, isLit: (isTouching || isFingerDown) && !isMenuOpened)
+            TouchGlow(x: touchPoint, isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened)
                 .frame(width: width, height: height)
                 .clipShape(Capsule())
         }
@@ -731,18 +764,22 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     if isAlreadyThere { manageGroups() }
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
-                    isLensShown = false
+                if dragStart == nil {
+                    deflateAfterTap()
+                } else {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
+                        isLensShown = false
+                    }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+                        dragStart = nil
+                        overscroll = 0
+                    }
+                    // **Le verre, lui, rebondit.** Lancé en dernier : sa
+                    // largeur dépend aussi du nom sous la lentille, et c'est la
+                    // dernière transaction qui anime un attribut — avant, le
+                    // ressort sans rebond du défilement écrasait celui-ci.
+                    withAnimation(glassRebound) { glassLift = 1 }
                 }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-                    dragStart = nil
-                    overscroll = 0
-                }
-                // **Le verre, lui, rebondit.** Lancé en dernier : sa largeur
-                // dépend aussi du nom sous la lentille, et c'est la dernière
-                // transaction qui anime un attribut — avant, le ressort sans
-                // rebond du défilement écrasait celui-ci.
-                withAnimation(glassRebound) { glassLift = 1 }
                 relax()
                 close()
             }
@@ -970,16 +1007,19 @@ private struct TouchGlow: View {
     let isLit: Bool
 
     @Environment(\.ontTheme) private var theme
-    private let radius: CGFloat = 76
+    private let radius: CGFloat = 92
 
     var body: some View {
         RadialGradient(
-            colors: [ONTColors.accent(theme.mode).opacity(0.34), .clear], center: .center, startRadius: 0, endRadius: radius
+            colors: [ONTColors.accent(theme.mode).opacity(0.6), ONTColors.accent(theme.mode).opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: radius
         )
         .frame(width: radius * 2, height: radius * 2)
         .scaleEffect(isLit ? 1 : 0.6)
         .opacity(isLit ? 1 : 0)
-        .animation(isLit ? .easeOut(duration: 0.08) : .easeOut(duration: 0.4), value: isLit)
+        .animation(isLit ? .easeOut(duration: 0.08) : .easeOut(duration: 0.5), value: isLit)
+        // Elle naît sous le doigt : sans ce bloc, l'allumage animait aussi sa
+        // place, et elle arrivait de l'endroit du toucher d'avant.
+        .geometryGroup()
         .offset(x: x)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -989,7 +1029,12 @@ private struct TouchGlow: View {
 enum GroupSwitcherMetrics {
     static let lift: CGFloat = 1.14
     /// Juste avant le menu, quand le doigt maintient.
-    static let fullestLift: CGFloat = 1.22
+    static let fullestLift: CGFloat = 1.28
+    /// Au contact, avant de savoir ce que veut le doigt : plus que Safari,
+    /// pour se voir autour de lui.
+    static let contactLift: CGFloat = 1.22
+    /// Le creux d'un toucher bref.
+    static let shrunkLift: CGFloat = 0.9
     /// La vitesse du doigt, en points par seconde, qui l'étire tout à fait.
     static let fullStretchVelocity: CGFloat = 1400
     static let farthestLean: CGFloat = 7
