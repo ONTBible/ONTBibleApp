@@ -32,15 +32,22 @@ public struct ONTPresse: ButtonStyle {
     public init(echelle: CGFloat = 0.97) { self.echelle = echelle }
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? echelle : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(ONTMouvement.ressortVif, value: configuration.isPressed)
-            // Le trackpad marque l'enfoncement — le doigt sent ce que l'œil
-            // voit céder.
-            .onChange(of: configuration.isPressed) { _, presse in
-                if presse { ONTHaptique.tic() }
-            }
+        #if os(iOS)
+            // Le doigt cache ce qu'il presse : il faut céder deux fois plus que
+            // sous un curseur pour que cela se voie autour de lui.
+            ONTFluidPress(
+                label: configuration.label, isPressed: configuration.isPressed, pressedScale: 1 - (1 - echelle) * 2)
+        #else
+            configuration.label
+                .scaleEffect(configuration.isPressed ? echelle : 1)
+                .opacity(configuration.isPressed ? 0.82 : 1)
+                .animation(ONTMouvement.ressortVif, value: configuration.isPressed)
+                // Le trackpad marque l'enfoncement — le doigt sent ce que l'œil
+                // voit céder.
+                .onChange(of: configuration.isPressed) { _, presse in
+                    if presse { ONTHaptique.tic() }
+                }
+        #endif
     }
 }
 
