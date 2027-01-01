@@ -1399,8 +1399,12 @@ pub const DIVINE_NAME: &str = "nom divin";
 /// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
 ///
 /// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de YHWH.
+///
+/// `figure` : qui n'existe que dans une parabole, un poème ou une vision — le
+/// semeur, les cavaliers de l'Apocalypse (#1279).
 pub const SHEM_NATURES: &[&str] = &[
     "personne",
+    "figure",
     "lieu",
     "peuple",
     "messager",

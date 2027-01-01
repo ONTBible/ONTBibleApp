@@ -162,6 +162,7 @@ struct LexiconCatalog: Sendable {
         case .shemot: item.isShem
         case .divineNames: item.designates.contains(.divineName)
         case .persons: item.designates.contains(.person)
+        case .figures: item.designates.contains(.figure)
         case .places: item.designates.contains(.place)
         case .peoples: item.designates.contains(.people)
         case .messengers: item.designates.contains(.messenger)
