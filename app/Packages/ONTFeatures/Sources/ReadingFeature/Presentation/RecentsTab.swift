@@ -167,6 +167,13 @@ public struct RecentsTab: View {
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
+                .onChange(of: reading.allBooks.map(\.id), initial: true) { rankTheBooks() }
+                // La carte qu'on vient d'ouvrir est passée en tête : on revient
+                // là où elle est.
+                .onChange(of: recents.current.tabs.first?.id) {
+                    guard recents.current.order == .lastOpened, dragging == nil else { return }
+                    pageScrolls[recents.current.id, default: ScrollPosition()].scrollTo(edge: .top)
+                }
                 .onChange(of: recents.current.id) { readTheCurrentGroup() }
                 .sensoryFeedback(.success, trigger: copies)
         }
@@ -1020,13 +1027,7 @@ public struct RecentsTab: View {
         Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
             .disabled(all.isEmpty)
         Divider()
-        Menu {
-            Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
-            Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
-        } label: {
-            Label("Trier par", systemImage: "arrow.up.arrow.down")
-        }
-        .disabled(all.count < 2)
+        sortMenu
         Button("Copier les références", systemImage: "link") { copy(all) }
             .disabled(all.isEmpty)
         Divider()
@@ -1040,6 +1041,18 @@ public struct RecentsTab: View {
             }
         }
         .disabled(all.isEmpty)
+    }
+
+    /// Le même tri dans la capsule et dans le menu « … ».
+    private var sortMenu: some View {
+        Menu {
+            Toggle("Dernière ouverture", systemImage: "clock", isOn: isArranged(by: .lastOpened))
+            Toggle("Date d'ajout", systemImage: "calendar", isOn: isArranged(by: .dateAdded))
+            Toggle("Ordre du canon", systemImage: "book", isOn: isArranged(by: .canon))
+        } label: {
+            Label("Trier par", systemImage: "arrow.up.arrow.down")
+        }
+        .disabled(recents.current.tabs.count < 2)
     }
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
@@ -1060,13 +1073,7 @@ public struct RecentsTab: View {
                 Label("Partager", systemImage: "square.and.arrow.up")
             }
             .disabled(all.isEmpty)
-            Menu {
-                Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
-                Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
-            } label: {
-                Label("Trier par", systemImage: "arrow.up.arrow.down")
-            }
-            .disabled(all.count < 2)
+            sortMenu
             Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
                 .disabled(all.isEmpty)
             #if os(macOS)
@@ -1318,10 +1325,21 @@ public struct RecentsTab: View {
             })
     }
 
-    private func arrange(_ order: ReadingTabOrder) {
-        let rank = Dictionary(
+    /// La coche dit le tri que le groupe garde. La retoucher l'enlève, et les
+    /// cartes restent où elles sont.
+    private func isArranged(by order: ReadingTabOrder) -> Binding<Bool> {
+        Binding {
+            recents.current.order == order
+        } set: { isOn in
+            ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) {
+                recents.arrange(by: isOn ? order : nil)
+            }
+        }
+    }
+
+    private func rankTheBooks() {
+        recents.bookRank = Dictionary(
             reading.allBooks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) { recents.arrange(by: order, bookRank: rank) }
     }
 
     /// **Copier, c'est copier une référence qui se relit ailleurs** : le nom du
