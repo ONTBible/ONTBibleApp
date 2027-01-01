@@ -52,6 +52,7 @@ public struct RecentsTab: View {
     @State private var cardFrames: [CardID: CGRect] = [:]
     #if os(iOS)
         @State private var openingStage = CardOpeningStage()
+        @State private var pictures = CardPictures()
     #else
         /// L'ouverture en cours : la surface née sur la carte, et si elle
         /// couvre déjà l'écran.
@@ -333,6 +334,7 @@ public struct RecentsTab: View {
         #endif
         #if os(iOS)
             .background { CardOpeningAnchor(stage: openingStage).ignoresSafeArea() }
+            .task(id: wantedPictures) { await takePictures() }
             // **Le récepteur du dépôt, par-dessus tout, le temps d'un
             // glisser** — voir `DropCatcher`.
             .overlay {
@@ -536,6 +538,14 @@ public struct RecentsTab: View {
         }
     }
 
+    private func picture(of tab: ReadingTab) -> Image? {
+        #if os(iOS)
+            pictures.faces[tab.id].map { Image(uiImage: $0) }
+        #else
+            nil
+        #endif
+    }
+
     private func card(_ tab: ReadingTab) -> some View {
         let card = TabCard(
             tab: tab,
@@ -549,7 +559,8 @@ public struct RecentsTab: View {
             // contour des cartes choisies.
             showsActive: selection == nil,
             isHeld: dragging == tab.id,
-            isReferenceHidden: dragging == tab.id && !isHeldCardDropped
+            isReferenceHidden: dragging == tab.id && !isHeldCardDropped,
+            picture: picture(of: tab)
         )
         return Group {
             #if os(iOS)
@@ -601,13 +612,15 @@ public struct RecentsTab: View {
     /// emporte et ce que le menu soulève — sans la croix, comme la carte
     /// soulevée de Safari. La vue elle-même garderait la sienne. iOS seul :
     /// le glisser UIKit qui l'emploie n'existe pas sur le Mac.
-    private func liftImage(of tab: ReadingTab, magnification: CGFloat = 1) -> UIImage? {
+    private func liftImage(of tab: ReadingTab) -> UIImage? {
         let renderer = ImageRenderer(
             content:
-                TabCard(tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true)
+                TabCard(
+                    tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true,
+                    picture: picture(of: tab))
                 .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
-        renderer.scale = displayScale * magnification
+        renderer.scale = displayScale
         return renderer.uiImage
     }
     #endif
@@ -1357,22 +1370,29 @@ public struct RecentsTab: View {
     private func shortReference(_ tab: ReadingTab) -> String {
         if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
-        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let locator = verse(of: tab).map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
             Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
-        return "\(name) \(locator)"
+        return isIntroduction(tab) ? name : "\(name) \(locator)"
+    }
+
+    /// Une introduction n'a pas de versets : sa place ne s'écrit pas.
+    private func verse(of tab: ReadingTab) -> Int? { isIntroduction(tab) ? nil : tab.verse }
+
+    private func isIntroduction(_ tab: ReadingTab) -> Bool {
+        reading.isIntroduction(book: tab.bookId, unit: tab.chapterId)
     }
 
     private func reference(_ tab: ReadingTab) -> String {
         if tab.chuqqahId != nil { return shortReference(tab) }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
-        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let locator = verse(of: tab).map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
             Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
-        let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: tab.verse.map { "\($0)" })
-        return Partage.avecLien("\(name) \(locator)", link)
+        let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: verse(of: tab).map { "\($0)" })
+        return Partage.avecLien(isIntroduction(tab) ? name : "\(name) \(locator)", link)
     }
 
     /// **Entrer dans une carte** : sa vignette grandit jusqu'à l'écran, et la
@@ -1382,8 +1402,7 @@ public struct RecentsTab: View {
         guard !reduceMotion else { return land(card) }
         #if os(iOS)
             openingStage.open(
-                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background,
-                accent: ONTColors.accent(theme.mode)
+                openingContent(of: card), from: openingOrigin(of: card), background: theme.background
             ) { arrival in
                 // Le sommaire d'un onglet neuf n'a rien à rejoindre.
                 if card == .new { arrival.settled() } else { router.coveredArrival = arrival }
@@ -1412,13 +1431,74 @@ public struct RecentsTab: View {
     }
 
     #if os(iOS)
-        private func openingFace(of card: CardID) -> UIImage? {
-            guard case .tab(let id) = card, let tab = recents.current.tabs.first(where: { $0.id == id }) else {
-                return nil
+        private func openingContent(of card: CardID) -> OpeningContent {
+            switch card {
+            case .tab(let id): .page(pictures.fullSize(id))
+            case .new: .newTab(accent: UIColor(ONTColors.accent(theme.mode)))
             }
-            // Peinte pour la taille de l'écran : à celle de la carte, le texte
-            // grandirait flou.
-            return liftImage(of: tab, magnification: 2)
+        }
+
+        /// Ce qui change l'image d'une carte : son passage, sa place, et tout
+        /// ce qui règle l'aspect d'une page.
+        private func pictureSubject(of tab: ReadingTab) -> String {
+            "\(tab.bookId)|\(tab.chapterId)|\(tab.verse ?? 0)|\(pageLook)"
+        }
+
+        private var pageLook: String {
+            var preferences = reading.preferences
+            // Sans effet sur la page, et son ordre change à chaque lancement.
+            preferences.haptiques = []
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let settings = (try? encoder.encode(preferences)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+            return "\(environment.dynamicTypeSize)|\(environment.colorScheme)|\(reading.corpusRevision)|\(build)|\(settings)"
+        }
+
+        private struct WantedPictures: Equatable {
+            let tabs: [UUID]
+            let subjects: [String]
+        }
+
+        private var wantedPictures: WantedPictures {
+            let tabs = recents.current.tabs
+            return WantedPictures(tabs: tabs.map(\.id), subjects: tabs.map(pictureSubject))
+        }
+
+        /// **Met les cartes à jour**, l'une après l'autre et jamais pendant un
+        /// mouvement : une page coûte quelques images.
+        private func takePictures() async {
+            pictures.forget(allBut: Set(recents.tabs.groups.flatMap(\.tabs).map(\.id)))
+            let tabs = recents.current.tabs
+            await pictures.load(tabs.map(\.id))
+            let stale = tabs.filter { !pictures.isCurrent($0.id, subject: pictureSubject(of: $0)) }
+            guard !stale.isEmpty else { return }
+            // Ce qui a mené ici finit d'abord de bouger.
+            try? await Task.sleep(for: .milliseconds(250))
+            for tab in stale {
+                while openingStage.isRunning || dragging != nil, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(120))
+                }
+                guard !Task.isCancelled, let window = openingStage.anchor?.window else { return }
+                let arrival = CoveredArrival()
+                let picture = await PagePhotographer.picture(
+                    of: photographedPage(tab, arrival: arrival)
+                        .environment(\.self, environment)
+                        .environment(Router()),
+                    arrival: arrival, paper: theme.background, in: window)
+                guard !Task.isCancelled else { return }
+                if let picture { pictures.keep(picture, for: tab.id, subject: pictureSubject(of: tab)) }
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+        }
+
+        @ViewBuilder
+        private func photographedPage(_ tab: ReadingTab, arrival: CoveredArrival) -> some View {
+            if let id = tab.chuqqahId {
+                PhotographedChuqqahPage(id: id, block: tab.verse, arrival: arrival)
+            } else if let chapter = reading.chapter(book: tab.bookId, id: tab.chapterId) {
+                ChapterView(chapter: chapter, photographed: (tab.verse, arrival))
+            }
         }
 
         /// La vignette seule : le cadre d'une carte compte aussi son titre.
@@ -1493,7 +1573,7 @@ public struct RecentsTab: View {
             recents.activate(id)
             // Une carte porte son verset : il s'allume à l'arrivée, comme une
             // recherche (Gloire, 11 décembre 2026).
-            router.openWithSpotlight(book: tab.bookId, chapter: tab.chapterId, verse: tab.verse)
+            router.resume(book: tab.bookId, chapter: tab.chapterId, place: tab.verse)
         case .new:
             // Un onglet neuf part du sommaire : le prochain passage ouvert
             // le remplit (voir `Router.opensInNewTab`).
@@ -1530,7 +1610,7 @@ public struct RecentsTab: View {
 
 /// Une carte : le livre comme dans la recherche, l'adresse, et le début du
 /// verset où l'on en est — de quoi reconnaître un passage sans l'ouvrir.
-private struct TabCard: View {
+struct TabCard: View {
     let tab: ReadingTab
     /// `nil` hors de la sélection ; sinon, si cette carte en fait partie.
     let isSelected: Bool?
@@ -1558,6 +1638,8 @@ private struct TabCard: View {
     /// a les siennes.
     var isHeld = false
     var isReferenceHidden = false
+    /// La photo de la page ; `nil` tant qu'elle n'est pas prise, et sur le Mac.
+    var picture: Image?
 
     @Environment(ReadingModel.self) private var model
     @Environment(ChuqqotModel.self) private var chuqqot
@@ -1669,7 +1751,7 @@ private struct TabCard: View {
             } else {
                 Text(tab.bookId).lineLimit(1)
             }
-            if tab.chuqqahId == nil {
+            if tab.chuqqahId == nil, !locator.isEmpty {
                 Text(locator)
                     .monospacedDigit()
                     .foregroundStyle(ONTColors.accent(theme.mode))
@@ -1694,31 +1776,7 @@ private struct TabCard: View {
             Color.clear
                 .aspectRatio(Self.pageRatio, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: spacing.s) {
-                        if let book = model.outline(tab.bookId),
-                            let second = Registre.subtitle(
-                                ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose,
-                                receivedFrench: receivedFrench)
-                        {
-                            Text(second)
-                                .font(ONTUI.nom(.legende, hebreu: Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                // En sélection, la coche flotte dans le coin :
-                                // la ligne du haut lui laisse sa place.
-                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
-                        }
-                        if tab.chuqqahId != nil {
-                            Text(verbatim: "Ḥuqqah")
-                                .font(ONTUI.nom(.legende, hebreu: true))
-                                .foregroundStyle(.tertiary)
-                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
-                        }
-                        page
-                            .font(ONTUI.vignette)
-                            .foregroundStyle(theme.ink.opacity(0.85))
-                    }
-                    .padding(spacing.m)
+                    pageFace
                 }
                 .background(theme.background)
                 .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
@@ -1733,6 +1791,7 @@ private struct TabCard: View {
         // **« Sélectionné » sur la face, le bouton qu'on touche** : posé sur
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
+        .accessibilityLabel(Text(verbatim: excerpt))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .accessibilityValue(isMarkedActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
@@ -1752,6 +1811,49 @@ private struct TabCard: View {
     static let liftedShapes: ContentShapeKinds = [.dragPreview]
     #endif
 
+    /// La page elle-même, en petit (#1274) : sa photo, prise là où l'on
+    /// lisait. Le Mac garde sa page composée.
+    @ViewBuilder
+    private var pageFace: some View {
+        #if os(iOS)
+            if let picture {
+                picture.resizable().interpolation(.high).scaledToFill()
+                    .transition(.opacity)
+            }
+        #else
+            composedPage
+        #endif
+    }
+
+    #if os(macOS)
+    private var composedPage: some View {
+        VStack(alignment: .leading, spacing: spacing.s) {
+            if let book = model.outline(tab.bookId),
+                let second = Registre.subtitle(
+                    ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose,
+                    receivedFrench: receivedFrench)
+            {
+                Text(second)
+                    .font(ONTUI.nom(.legende, hebreu: Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    // En sélection, la coche flotte dans le coin :
+                    // la ligne du haut lui laisse sa place.
+                    .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+            }
+            if tab.chuqqahId != nil {
+                Text(verbatim: "Ḥuqqah")
+                    .font(ONTUI.nom(.legende, hebreu: true))
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+            }
+            page
+                .font(ONTUI.vignette)
+                .foregroundStyle(theme.ink.opacity(0.85))
+        }
+        .padding(spacing.m)
+    }
+
     /// Les versets de la page, à partir du verset de l'onglet — assez pour
     /// remplir la vignette, qui coupe le reste.
     private var page: Text {
@@ -1764,6 +1866,7 @@ private struct TabCard: View {
                 + Text(verbatim: verse.nodes.plainText() + " ")
         }
     }
+    #endif
 
     #if os(iOS)
         private var swipeToClose: LeftSwipe {
@@ -1833,10 +1936,13 @@ private struct TabCard: View {
 
     private var locator: String {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        guard !model.isIntroduction(book: tab.bookId, unit: tab.chapterId) else { return "" }
         return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
     }
 
+    /// Ce que la voix lit d'une carte : sa page n'est qu'une image.
     private var excerpt: String {
+        if let id = tab.chuqqahId { return chuqqot.excerpt(id, from: tab.verse ?? 0) }
         guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return "" }
         let verse = chapter.verses.first { $0.n == tab.verse } ?? chapter.verses.first
         return verse?.nodes.plainText() ?? chapter.title
@@ -1873,7 +1979,7 @@ private struct PinnedPill: View {
                     .font(ONTUI.caption)
                     .foregroundStyle(ONTColors.accent(theme.mode))
                 Text(name).lineLimit(1)
-                if tab.chuqqahId == nil {
+                if tab.chuqqahId == nil, !locator.isEmpty {
                     Text(locator)
                         .monospacedDigit()
                         .foregroundStyle(ONTColors.accent(theme.mode))
@@ -1904,6 +2010,7 @@ private struct PinnedPill: View {
 
     private var locator: String {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        guard !model.isIntroduction(book: tab.bookId, unit: tab.chapterId) else { return "" }
         return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
     }
 }

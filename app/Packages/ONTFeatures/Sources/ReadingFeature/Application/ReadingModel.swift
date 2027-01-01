@@ -200,6 +200,17 @@ public final class ReadingModel {
         return "\(title) \(unit.n)"
     }
 
+    /// L'adresse d'une position. Une introduction n'a pas de versets : sa
+    /// place, comptée en paragraphes, ne s'écrit pas.
+    public func title(of position: ReadingPosition) -> String {
+        let unit = unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)
+        return isIntroduction(book: position.bookId, unit: position.chapterId) ? unit : "\(unit):\(position.verse)"
+    }
+
+    public func isIntroduction(book bookId: String, unit chapterId: String) -> Bool {
+        chapter(book: bookId, id: chapterId)?.n == 0
+    }
+
     public func book(_ bookId: String) -> Book? {
         _ = corpusRevision
         return try? corpus.book(bookId)
