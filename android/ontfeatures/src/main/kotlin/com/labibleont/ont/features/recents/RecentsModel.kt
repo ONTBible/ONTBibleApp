@@ -65,6 +65,8 @@ public class RecentsModel(
         change(tabs.follow(bookId, chapterId, verse, maintenant(), depth))
     }
 
+    public fun followChuqqah(id: String, block: Int?): Unit = change(tabs.followChuqqah(id, block, maintenant()))
+
     public fun activate(tabId: String): Unit = change(tabs.activate(tabId))
 
     public fun enterActiveTab(): Unit = change(tabs.enterActiveTab(maintenant()))
@@ -77,7 +79,7 @@ public class RecentsModel(
     // ── Récents à la Safari (iOS #636) ─────────────────────────────────
 
     public fun close(ids: Set<String>): Unit = remove(tabs.close(ids))
-    public fun closeOthers(tabId: String): Unit = remove(tabs.closeOthers(tabId))
+    public fun closeOthers(tabId: String, among: Set<String>? = null): Unit = remove(tabs.closeOthers(tabId, among))
     public fun setPinned(tabId: String, pinned: Boolean): Unit = change(tabs.setPinned(tabId, pinned))
     public fun duplicate(tabId: String): Unit = change(tabs.duplicate(tabId, maintenant()).first)
     public fun move(tabId: String, to: Int): Unit = change(tabs.move(tabId, to))

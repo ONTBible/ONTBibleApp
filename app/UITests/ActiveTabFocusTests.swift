@@ -4,10 +4,8 @@ import XCTest
 /// 16/12/26). Filmée : le liseré doit glisser de l'ancienne carte à la
 /// nouvelle. Vérifié ici : la carte choisie devient « En lecture ».
 final class ActiveTabFocusTests: XCTestCase {
-    func testSettingACardAsReadingMovesTheMark() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+    func testSettingACardAsReadingMovesTheMark() throws {
+        let app = try XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["options-menu"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(4)
         let cards = app.buttons.matching(identifier: "tab-card")

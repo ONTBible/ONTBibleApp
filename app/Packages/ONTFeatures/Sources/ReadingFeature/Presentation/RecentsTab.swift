@@ -49,8 +49,10 @@ public struct RecentsTab: View {
     /// « Déplacer vers › Nouveau groupe… ». Vide pour un groupe créé seul.
     @State private var movingToNewGroup: Set<UUID> = []
     @State private var isShowingGroups = false
-    /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
-    @State private var cardFrames: [CardID: CGRect] = [:]
+    /// Le cadre de chaque carte **dans sa page**, et non à l'écran : à l'écran
+    /// il changeait à chaque image d'un défilement, et toutes les cartes se
+    /// redessinaient avec lui (#1305). `screenFrame` le rend à l'écran.
+    @State private var cardFrames: [UUID: CGRect] = [:]
     #if os(iOS)
         @State private var openingStage = CardOpeningStage()
         @State private var pictures = CardPictures()
@@ -84,11 +86,14 @@ public struct RecentsTab: View {
     /// place (vidéo de Gloire, 20 h 50, 60 i/s : carte posée à 3,83 s, titre
     /// de 3,97 à 4,10 s). Le vecteur va de la nouvelle place à l'ancienne.
     @State private var landing: (tab: UUID, from: CGSize)?
-    /// **La page montrée, en indice fractionnaire** — 2,4, c'est 40 % du
-    /// chemin entre la page 2 et la page 3. La capsule la tient sous le doigt.
-    @State private var pagePosition: Double = 0
-    /// Le doigt est sur la capsule : c'est elle qui mène la page.
-    @State private var isSwitching = false
+    /// La page montrée, et son mouvement.
+    @State private var pager = GroupPager()
+    /// **Tirer après le dernier groupe en crée un** : la carte découverte est
+    /// devenue la page, et l'on écrit son nom (#1305).
+    @State private var isCreatingGroup = false
+    @State private var createdGroupName = ""
+    @FocusState private var isCreatedNameFocused: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
     /// La carte soulevée par un glissement : elle passe au-dessus de ses
     /// voisines, qu'elle survole en allant vers la gauche.
     @State private var lifted: UUID?
@@ -126,7 +131,7 @@ public struct RecentsTab: View {
                 .ontTitreDEcran(selection == nil ? "" : screenTitle)
                 .toolbarTitleMenu { groupsMenu }
                 .toolbar { toolbarContent }
-                .ontDrawerButton(isHidden: isRenamingGroup || isSearchingTabs)
+                .ontDrawerButton(isHidden: isRenamingGroup || isCreatingGroup || isSearchingTabs)
                 #if os(iOS)
                     // **Pas de barre de navigation, dans aucun mode** : ses
                     // boutons flottent sur la page, comme ceux de Safari. Le
@@ -271,28 +276,37 @@ public struct RecentsTab: View {
     private var content: some View {
         // **Les groupes sont des pages posées côte à côte**, dans l'ordre de
         // la capsule — relevé image par image sur Safari (Gloire, 11/12/26).
-        // La rangée se décale d'un indice *fractionnaire* que la capsule tient
-        // sous le doigt : passer d'un groupe à l'autre fait glisser les deux
-        // pages ensemble, en continu, puis elles se posent en ressort.
+        // La rangée se décale d'un indice *fractionnaire* que tient le doigt,
+        // sur la page ou sur la capsule : les deux pages glissent ensemble, en
+        // continu, puis se posent avec leur élan (`GroupPager`).
         GeometryReader { screen in
             let groups = recents.tabs.groups
-            HStack(spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    Group {
-                        // Seules les pages voisines de la position sont
-                        // dessinées : les autres sont hors de l'écran.
-                        if abs(Double(index) - pagePosition) < 1.5 {
-                            groupPage(group)
-                        } else {
-                            Color.clear
+            ZStack(alignment: .topLeading) {
+                NewGroupReveal(
+                    pager: pager, groupCount: groups.count, pageWidth: screen.size.width,
+                    screenInsets: screen.safeAreaInsets, isNaming: isCreatingGroup, name: $createdGroupName, isFocused: $isCreatedNameFocused,
+                    create: createNamedGroup)
+                HStack(spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        Group {
+                            // Seules les pages proches sont dessinées.
+                            if pager.mounted.contains(index) {
+                                groupPage(group)
+                            } else {
+                                Color.clear
+                            }
                         }
+                        .frame(width: screen.size.width)
+                        .modifier(TouchableWhenHeaded(pager: pager, rank: index))
                     }
-                    .frame(width: screen.size.width)
-                    .allowsHitTesting(group.id == recents.current.id)
                 }
+                .modifier(FollowsGroupPager(pager: pager, pageWidth: screen.size.width))
+                .frame(width: screen.size.width, alignment: .leading)
             }
-            .offset(x: -pagePosition * screen.size.width)
-            .frame(width: screen.size.width, alignment: .leading)
+            .contentShape(.rect)
+            #if os(iOS)
+                .gesture(pageSwipe(across: screen.size.width))
+            #endif
         }
         // Le fond plus sombre de Safari vient d'`ontScreen()` : né ici, il est
         // devenu le jeton `screenVeil` de tous les écrans d'onglet.
@@ -342,11 +356,15 @@ public struct RecentsTab: View {
                     // Elle reste en sélection, comme celle de Safari : élargie,
                     // ses deux boutons partis sur les côtés.
                     GroupSwitcherBar(
-                        pagePosition: $pagePosition, isSwitching: $isSwitching,
+                        pager: pager,
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
+                    // Le clavier prend sa place le temps de nommer un groupe.
+                    .opacity(isCreatingGroup ? 0 : 1)
+                    .allowsHitTesting(!isCreatingGroup)
+                    .accessibilityHidden(isCreatingGroup)
                     // **Une taille fixe, marges comprises** : ses noms et sa
                     // hauteur ne suivent pas la taille du texte, mais ses
                     // marges et ses symboles la suivaient. Au plus grand
@@ -388,19 +406,111 @@ public struct RecentsTab: View {
                 .allowsHitTesting(dragging != nil)
             }
         #endif
-        .onAppear { pagePosition = currentIndex }
+        .onAppear { if !isCreatingGroup { pager.jump(to: currentIndex) } }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
         // la page rejoint le groupe courant en ressort. Sur l'indice, et non
         // sur le groupe : supprimer un groupe placé avant lui le décale sans
         // en changer.
         .onChange(of: currentIndex) {
-            guard !isSwitching else { return }
-            ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
+            guard pager.heading != currentIndex else { return }
+            pager.settle(on: currentIndex, reduceMotion: reduceMotion)
         }
+        .onChange(of: pager.landed) { adoptTheLandedGroup() }
     }
 
-    private var currentIndex: Double {
-        Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
+    /// La page est posée : son groupe devient le courant.
+    private func adoptTheLandedGroup() {
+        let groups = recents.tabs.groups
+        guard groups.indices.contains(pager.heading), groups[pager.heading].id != recents.current.id else { return }
+        recents.select(group: groups[pager.heading].id)
+    }
+
+    private var currentIndex: Int {
+        recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0
+    }
+
+    #if os(iOS)
+        private func pageSwipe(across width: CGFloat) -> GroupSwipe {
+            GroupSwipe(
+                canBegin: { isForward in
+                    guard dragging == nil, !isRenamingGroup, !isCreatingGroup, !isSearchingTabs else { return false }
+                    if isForward { return currentIndex < recents.tabs.groups.count - 1 || selection == nil }
+                    // Rien avant le premier groupe : ce geste ouvre Qahal. Sans
+                    // panneau, la page résiste.
+                    return currentIndex > 0 || openDrawer == nil
+                },
+                isRightToLeft: layoutDirection == .rightToLeft,
+                onBegin: {
+                    pager.beginPageSwipe()
+                    dragBox.swipeOrigin = pager.position
+                },
+                onChange: { translation in
+                    pager.move(to: swipedPosition(translation, across: width))
+                },
+                onEnd: { translation, velocity in
+                    pager.move(to: swipedPosition(translation, across: width))
+                    release(velocity: Double(velocity / max(width, 1)))
+                })
+        }
+    #endif
+
+    private func swipedPosition(_ translation: CGFloat, across width: CGFloat) -> Double {
+        let wanted = GroupPaging.resisted(dragBox.swipeOrigin + Double(translation / max(width, 1)))
+        let last = Double(recents.tabs.groups.count - 1)
+        // En sélection, rien ne se crée : le dernier groupe résiste aussi.
+        guard selection != nil, wanted > last else { return min(wanted, last + 1) }
+        return last + (wanted - last) * 0.3
+    }
+
+    private func release(velocity: Double) {
+        let groups = recents.tabs.groups
+        let landing = GroupPaging.landing(
+            heading: pager.heading, position: pager.position, velocity: velocity, count: groups.count,
+            canCreate: selection == nil)
+        if landing == groups.count {
+            isCreatingGroup = true
+            pager.settle(on: landing, velocity: velocity, duration: 0.6, reduceMotion: reduceMotion) {
+                isCreatedNameFocused = true
+            }
+        } else {
+            pager.settle(on: landing, velocity: velocity, reduceMotion: reduceMotion)
+        }
+        pager.endPageSwipe()
+    }
+
+    /// Le groupe naît sous son nom, exactement là où est sa carte. Sans nom, il
+    /// prend celui qu'on lisait.
+    private func createNamedGroup() {
+        let typed = createdGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        recents.addGroup(named: typed.isEmpty ? NewGroupReveal.defaultName : typed)
+        endCreatingGroup()
+    }
+
+    private func cancelCreatingGroup() {
+        pager.settle(on: currentIndex, reduceMotion: reduceMotion)
+        endCreatingGroup()
+    }
+
+    private func endCreatingGroup() {
+        isCreatedNameFocused = false
+        createdGroupName = ""
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { isCreatingGroup = false }
+    }
+
+    /// Le cadre d'une carte à l'écran, là où sa page est en ce moment.
+    private func screenFrame(of card: CardID) -> CGRect? {
+        let id: UUID
+        let group: UUID?
+        switch card {
+        case .tab(let tab):
+            id = tab
+            group = recents.tabs.groups.first { $0.tabs.contains { $0.id == tab } }?.id
+        case .new:
+            id = recents.current.id
+            group = id
+        }
+        guard let frame = cardFrames[id], let origin = group.flatMap({ dragBox.pageOrigins[$0] }) else { return nil }
+        return frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
     /// Une page : les épinglés, la grille, la carte « + ».
@@ -414,10 +524,10 @@ public struct RecentsTab: View {
     @ViewBuilder
     private func activeOutline(of group: ReadingTabGroup) -> some View {
         if selection == nil, let active = shelf.tabInReading(of: group), dragging != active.id,
-            let frame = cardFrames[.tab(active.id)]
+            let frame = cardFrames[active.id]
         {
             GeometryReader { page in
-                let origin = page.frame(in: .global).origin
+                let origin = page.frame(in: .named(Self.pageSpace)).origin
                 // Épinglée, la carte est une capsule.
                 let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
                 RoundedRectangle(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
@@ -526,7 +636,9 @@ public struct RecentsTab: View {
             VStack(spacing: 0) {
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
+                // Par le haut : sous les cartes d'une même rangée, les titres
+                // n'ont pas tous la même hauteur aux grandes tailles.
+                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m, alignment: .top)],
                 spacing: spacing.m
             ) {
                 // Dans l'ordre des onglets, la carte « + » en dernier — comme
@@ -542,8 +654,8 @@ public struct RecentsTab: View {
                 if selection == nil && !isSearchingTabs {
                     NewTabCard(shelf: shelf) { enter(.new) }
                         .ontApparition(gridTabs(group).count)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            cardFrames[.new] = $0
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+                            cardFrames[group.id] = $0
                         }
                 }
             }
@@ -565,6 +677,9 @@ public struct RecentsTab: View {
             .overlay(alignment: .topLeading) { activeOutline(of: group) }
           }
           .coordinateSpace(.named(Self.pageSpace))
+          .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: {
+              dragBox.pageOrigins[group.id] = $0
+          }
         }
         .scrollPosition(
             Binding(
@@ -664,8 +779,8 @@ public struct RecentsTab: View {
             #endif
         }
         .zIndex(lifted == tab.id ? 1 : 0)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-            cardFrames[.tab(tab.id)] = $0
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+            cardFrames[tab.id] = $0
         }
         // Fermée, la carte file hors de l'écran, à gauche — dans le sens du
         // glissement, depuis là où le doigt l'a laissée — et les autres se
@@ -679,7 +794,7 @@ public struct RecentsTab: View {
     private func beginDragging(_ tab: UUID) {
         guard dragging != tab else { return }
         dragging = tab
-        dragOrigin = cardFrames[.tab(tab)]
+        dragOrigin = screenFrame(of: .tab(tab))
         landing = nil
         isHeldCardDropped = false
     }
@@ -695,7 +810,7 @@ public struct RecentsTab: View {
                 TabCard(
                     tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true,
                     picture: picture(of: tab))
-                .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
+                .frame(width: cardFrames[tab.id]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
         renderer.scale = displayScale
         return renderer.uiImage
@@ -704,7 +819,7 @@ public struct RecentsTab: View {
 
     /// Le centre, à l'écran, de la vignette d'une carte, là où elle est rangée.
     private func faceCenter(of tab: UUID) -> CGPoint? {
-        guard let frame = cardFrames[.tab(tab)] else { return nil }
+        guard let frame = screenFrame(of: .tab(tab)) else { return nil }
         return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
     }
 
@@ -820,7 +935,7 @@ public struct RecentsTab: View {
     private func returnReference(of tab: UUID) {
         // Même revenue à sa case de départ, la carte n'y est pas encore : le
         // titre attend, puis reparaît sur place.
-        guard let origin = dragOrigin, let now = cardFrames[.tab(tab)], !reduceMotion else { return }
+        guard let origin = dragOrigin, let now = screenFrame(of: .tab(tab)), !reduceMotion else { return }
         var instantly = Transaction()
         instantly.disablesAnimations = true
         withTransaction(instantly) {
@@ -864,8 +979,8 @@ public struct RecentsTab: View {
                         isSelected: selection.map { $0.contains(tab.id) },
                         open: { tapped(tab) }
                     )
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                        cardFrames[.tab(tab.id)] = $0
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+                        cardFrames[tab.id] = $0
                     }
                     .contextMenu { if selection == nil { cardMenu(tab) } }
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
@@ -954,11 +1069,15 @@ public struct RecentsTab: View {
     /// l'animation du système.
     private var floatingButtons: some View {
         HStack {
-            if isRenamingGroup {
-                // Renommer, comme Safari : ✕ à gauche, ✓ à droite.
-                roundBarButton(String(localized: "Annuler"), systemImage: "xmark", action: endRenaming)
+            if isRenamingGroup || isCreatingGroup {
+                // Nommer, comme Safari : ✕ à gauche, ✓ à droite.
+                roundBarButton(
+                    String(localized: "Annuler"), systemImage: "xmark",
+                    action: isCreatingGroup ? cancelCreatingGroup : endRenaming)
                 Spacer()
-                roundBarButton(String(localized: "OK"), systemImage: "checkmark", isProminent: true, action: commitRenaming)
+                roundBarButton(
+                    String(localized: "OK"), systemImage: "checkmark", isProminent: true,
+                    action: isCreatingGroup ? createNamedGroup : commitRenaming)
             } else {
                 if let openDrawer {
                     roundBarButton(String(localized: "Qahal"), systemImage: "line.3.horizontal") { openDrawer() }
@@ -1363,6 +1482,8 @@ public struct RecentsTab: View {
     // MARK: - Les gestes
 
     private func tapped(_ tab: ReadingTab) {
+        // Touchée pendant que sa page se pose encore.
+        adoptTheLandedGroup()
         guard var current = selection else { return enter(.tab(tab.id)) }
         if current.contains(tab.id) { current.remove(tab.id) } else { current.insert(tab.id) }
         selection = current
@@ -1507,7 +1628,7 @@ public struct RecentsTab: View {
                 withTransaction(transaction) { land(card) }
             }
         #else
-            guard cardFrames[card] != nil else { return land(card) }
+            guard screenFrame(of: card) != nil else { return land(card) }
             opening = (card, false)
             Task { @MainActor in
                 // Un tour pour que la surface soit posée sur la carte avant de
@@ -1557,25 +1678,34 @@ public struct RecentsTab: View {
         }
 
         private var wantedPictures: WantedPictures {
-            let tabs = recents.current.tabs
+            let tabs = picturedTabs
             return WantedPictures(
                 tabs: tabs.map(\.id), subjects: tabs.map(pictureSubject),
                 isUpright: environment.verticalSizeClass != .compact)
+        }
+
+        /// Celles qu'on regarde d'abord, puis le reste du groupe, puis **les
+        /// groupes voisins** : on y arrive en glissant, leurs cartes doivent
+        /// déjà être là (#1305).
+        private var picturedTabs: [ReadingTab] {
+            let groups = recents.tabs.groups
+            let here = currentIndex
+            let beside = [here + 1, here - 1].filter(groups.indices.contains).flatMap { groups[$0].tabs }
+            return shownTabs + recents.current.tabs.filter { !shelf.holds($0) } + beside
         }
 
         /// **Met les cartes à jour**, l'une après l'autre et jamais pendant un
         /// mouvement : une page coûte quelques images.
         private func takePictures() async {
             pictures.forget(allBut: Set(recents.tabs.groups.flatMap(\.tabs).map(\.id)))
-            // Celles qu'on regarde d'abord.
-            let tabs = shownTabs + recents.current.tabs.filter { !shelf.holds($0) }
+            let tabs = picturedTabs
             await pictures.load(tabs.map(\.id))
             let stale = tabs.filter { !pictures.isCurrent($0.id, subject: pictureSubject(of: $0)) }
             guard !stale.isEmpty else { return }
             // Ce qui a mené ici finit d'abord de bouger.
             try? await Task.sleep(for: .milliseconds(250))
             for tab in stale {
-                while openingStage.isRunning || dragging != nil, !Task.isCancelled {
+                while openingStage.isRunning || dragging != nil || pager.isMoving, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(120))
                 }
                 guard !Task.isCancelled, let window = openingStage.anchor?.window else { return }
@@ -1602,7 +1732,7 @@ public struct RecentsTab: View {
 
         /// La vignette seule : le cadre d'une carte compte aussi son titre.
         private func openingOrigin(of card: CardID) -> CGRect? {
-            cardFrames[card].map {
+            screenFrame(of: card).map {
                 CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.width / TabCard.pageRatio)
             }
         }
@@ -1688,7 +1818,7 @@ public struct RecentsTab: View {
     #if os(macOS)
     @ViewBuilder
     private var openingSurface: some View {
-        if let opening, let from = cardFrames[opening.card] {
+        if let opening, let from = screenFrame(of: opening.card) {
             GeometryReader { screen in
                 let full = screen.frame(in: .global)
                 let target = opening.isCovering ? full : from
@@ -1785,6 +1915,10 @@ struct TabCard: View {
 
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// **Aux grandes tailles, l'adresse passe sous le nom** : côte à côte,
+    /// elle ne laissait du livre que « Gen… » (#1304).
+    private var isReferenceStacked: Bool { typeSize >= .xxxLarge }
     /// Le rond de la croix, qui suit la taille du texte.
     @ScaledMetric(relativeTo: .caption) private var closeDiameter: CGFloat = 28
 
@@ -1828,30 +1962,22 @@ struct TabCard: View {
     }
 
     /// Le nom du livre selon le registre et l'adresse, sur une ligne — le nom
-    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
+    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais. Aux grandes
+    /// tailles, sur deux lignes (`isReferenceStacked`).
     private var reference: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
-                .font(ONTUI.caption)
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .accessibilityHidden(true)
-            if let id = tab.chuqqahId {
-                Text(chuqqot.title(id) ?? id)
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
+        let layout = isReferenceStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
+                    .font(ONTUI.caption)
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                    .accessibilityHidden(true)
+                referenceName
                     .truncationMode(.tail)
-            } else if let book = model.outline(tab.bookId) {
-                Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
-                    // **En Jost, l'exception voulue** à l'hébreu en Literata
-                    // italique : Gloire, 16 décembre 2026, « remets en Jost
-                    // dans la tab Récents les noms des livres ». Une carte se
-                    // repère, elle ne se lit pas. La Jost complétée, depuis le
-                    // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                Text(tab.bookId).lineLimit(1)
+                    .minimumScaleFactor(isReferenceStacked ? 0.5 : 1)
+                    .accessibilityIdentifier("tab-card-name")
             }
             if tab.chuqqahId == nil, !locator.isEmpty {
                 Text(locator)
@@ -1859,6 +1985,7 @@ struct TabCard: View {
                     .foregroundStyle(ONTColors.accent(theme.mode))
                     .fixedSize()
                     .layoutPriority(1)
+                    .accessibilityIdentifier("tab-card-locator")
             }
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
@@ -1867,6 +1994,26 @@ struct TabCard: View {
         .foregroundStyle(isMarkedActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
+    }
+
+    @ViewBuilder
+    private var referenceName: some View {
+        if let id = tab.chuqqahId {
+            Text(chuqqot.title(id) ?? id)
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(isReferenceStacked ? 2 : 1)
+        } else if let book = model.outline(tab.bookId) {
+            Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
+                // **En Jost, l'exception voulue** à l'hébreu en Literata
+                // italique : Gloire, 16 décembre 2026, « remets en Jost
+                // dans la tab Récents les noms des livres ». Une carte se
+                // repère, elle ne se lit pas. La Jost complétée, depuis le
+                // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(1)
+        } else {
+            Text(tab.bookId).lineLimit(1)
+        }
     }
 
     /// **La vignette : la page en miniature**, comme celles de Safari — le
@@ -2127,6 +2274,10 @@ private final class DragBox {
     /// Le défilement et le cadre à l'écran de chaque page de groupe.
     var scrolls: [UUID: ScrollGeometry] = [:]
     var viewports: [UUID: CGRect] = [:]
+    /// Où commence chaque page à l'écran, défilée comme elle l'est.
+    var pageOrigins: [UUID: CGPoint] = [:]
+    /// Où était la rangée des groupes quand le doigt l'a prise.
+    var swipeOrigin: Double = 0
     /// La boucle de l'autoscroll, s'il tourne.
     var autoscroll: Task<Void, Never>?
 
@@ -2812,7 +2963,7 @@ private struct NewTabCard: View {
     }
 
     /// Un glissement qui sait depuis quand le doigt est posé.
-    private final class QuickPan: UIPanGestureRecognizer {
+    final class QuickPan: UIPanGestureRecognizer {
         private var touchedAt: TimeInterval?
 
         /// Le doigt est là depuis plus de 0,25 s : c'est un appui, plus un

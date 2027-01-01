@@ -1139,6 +1139,10 @@ private fun Racine(
     LaunchedEffect(chapterOnScreen) {
         if (chapterOnScreen != null) recents.enterActiveTab()
     }
+    // Une ḥuqqah lue alimente Récents, comme un chapitre (#1288).
+    LaunchedEffect(chuqqot.position) {
+        chuqqot.position?.let { recents.followChuqqah(it.id, it.block) }
+    }
 
     // ## La pile des renvois suivis
     //
@@ -1512,6 +1516,7 @@ private fun Racine(
     val recentsUi = rememberRecentsUi()
     val recentsCtx = RecentsContexte(
         livreDe = lecture::esquisse,
+        chuqqahDe = { id -> chuqqot.chuqqot.firstOrNull { it.id == id } },
         francaisRecu = preferences.french,
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
@@ -2394,16 +2399,31 @@ private fun Racine(
                         ui = recentsUi,
                         model = recents,
                         ctx = recentsCtx,
-                        uniteDe = { lecture.unite(it.bookId, it.chapterId) },
+                        uniteDe = { if (it.chuqqahId == null) lecture.unite(it.bookId, it.chapterId) else null },
                         filtre = filtreDeRecents,
                         onFiltre = { filtreDeRecents = it },
                         onOuvrir = { tab ->
-                            lecture.ouvrir(tab.bookId, tab.chapterId)
-                            versetVise = tab.verse
-                            restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
-                            focusVise = tab.verse != null
-                            onglet = Onglet.BIBLE
-                            ecran = Ecran.Lecture
+                            val huqqah = tab.chuqqahId
+                            if (huqqah != null) {
+                                portee.launch {
+                                    val found = chuqqot.trouver(huqqah)
+                                    if (found != null) {
+                                        chuqqot.resume = ChuqqotModel.Position(huqqah, tab.verse)
+                                        chuqqot.ouverte = found
+                                        onglet = Onglet.HUQQOT
+                                        ecran = Ecran.Onglets
+                                    } else {
+                                        messages.showSnackbar(ressources.getString(FeaturesR.string.chuqqah_not_readable, huqqah))
+                                    }
+                                }
+                            } else {
+                                lecture.ouvrir(tab.bookId, tab.chapterId)
+                                versetVise = tab.verse
+                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
+                                focusVise = tab.verse != null
+                                onglet = Onglet.BIBLE
+                                ecran = Ecran.Lecture
+                            }
                         },
                         onPreparer = prepareBible,
                         onBible = {
@@ -2414,6 +2434,11 @@ private fun Racine(
                         onNouvelOnglet = {
                             onglet = Onglet.BIBLE
                             bibleGardeSaPage = false
+                            ecran = Ecran.Onglets
+                        },
+                        onHuqqot = { showList ->
+                            if (showList) chuqqot.ouverte = null
+                            onglet = Onglet.HUQQOT
                             ecran = Ecran.Onglets
                         },
                         onRemiseAuSommaire = remiseAuSommaire,

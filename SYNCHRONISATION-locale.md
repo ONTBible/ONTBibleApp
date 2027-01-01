@@ -1539,3 +1539,41 @@ reste caché tant qu'aucune fiche ne porte la nature.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280).
+
+## 1er janvier 2027 — Android : les ḥuqqot ont leur carte dans Récents (#1288) *(local)*
+
+Comme iOS : une carte par ḥuqqah et par groupe, qui retient le bloc en haut de
+la page et y rouvre ; jamais la carte active, donc pas de « Mettre en
+lecture » ; elle ne se duplique pas non plus (#1290). Rangée dans `recents.json` sous le livre `chuqqot`, le bloc dans
+`verse`. La carte montre le début du texte à partir de ce bloc ; le sélecteur
+Corpus / Ḥuqqot (#1286) attend l'avis de Gloire.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les cartes restent sur l'appareil, sans synchronisation.
+
+## 1er janvier 2027 — Android : la carte épinglée en lecture porte son repère (#1294) *(local)*
+
+Le liseré ne regardait que la grille : une carte épinglée et active n'avait
+aucun repère. Sa capsule porte désormais un anneau doré, autour d'elle pour
+rester visible sur son fond clair, et se dit « En lecture ». Sur la capsule, l'icône et l'adresse prennent la couleur
+du nom : l'or n'y était pas lisible (#1297). Le sélecteur
+accroché en haut attend le sélecteur lui-même (#1286).
+
+### Pourquoi cette entrée est locale
+
+Correction d'affichage, sans format ni texte neuf.
+
+## 1er janvier 2027 — Android : Récents choisit entre Corpus et Ḥuqqot (#1286, #1292, #1294) *(local)*
+
+Sous le titre, le groupe de boutons connectés de l'app. Le côté choisi est
+retenu ; fermer tout ou les autres, sélectionner, copier, partager, chercher et
+trier ne touchent que les cartes montrées. Côté Ḥuqqot, « + » ouvre leur liste,
+« Terminé » rend leur onglet, et la dernière ouverte porte le liseré doré. Le
+sélecteur est hors de la grille : le titre se replie dans la barre, lui reste. Les
+épinglés défilent avec les cartes ; la recherche reste en haut.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les textes viennent de son catalogue, rien ne change de
+format.

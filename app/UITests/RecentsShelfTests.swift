@@ -115,6 +115,22 @@ final class RecentsShelfTests: XCTestCase {
         XCTAssertGreaterThan(try brightShare(of: lowerHalf), 0.02, "le bas de la carte est vide")
     }
 
+    /// Côte à côte, l'adresse ne laissait du nom que ses premières lettres
+    /// (#1304).
+    func testTheAddressGoesUnderTheNameAtLargeTextSizes() throws {
+        let app = try launchWithBothShelves(largeText: true)
+        sleep(3)
+        attach("grand texte, corpus")
+        let name = app.staticTexts["tab-card-name"].firstMatch.frame
+        let locator = app.staticTexts["tab-card-locator"].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(locator.minY, name.maxY - 4, "l'adresse est à côté du nom")
+        let tops = app.buttons.matching(identifier: "tab-card").allElementsBoundByIndex.prefix(2).map(\.frame.minY)
+        XCTAssertEqual(tops[0], tops[1], accuracy: 1, "les cartes d'une rangée ne sont pas alignées")
+        app.segmentedControls.buttons["Ḥuqqot"].tap()
+        sleep(2)
+        attach("grand texte, ḥuqqot")
+    }
+
     /// La part de points clairs — du texte, sur fond de nuit.
     private func brightShare(of area: CGRect) throws -> Double {
         let screen = XCUIScreen.main.screenshot().image
@@ -138,7 +154,7 @@ final class RecentsShelfTests: XCTestCase {
         return Double(gray.filter { $0 > 90 }.count) / Double(gray.count)
     }
 
-    private func launchWithBothShelves(passages: Int = 2, pinned: Bool = false) throws -> XCUIApplication {
+    private func launchWithBothShelves(passages: Int = 2, pinned: Bool = false, largeText: Bool = false) throws -> XCUIApplication {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let places: [(String, String)] = [("chuqqot", "exemple"), ("bereshit", "bereshit-5"), ("bereshit", "bereshit-3")]
@@ -161,6 +177,12 @@ final class RecentsShelfTests: XCTestCase {
             "-ongletInitial", "recents", "-lecteurJetable", directory.path(),
             "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR",
         ]
+        // Deux cartes par rangée encore : au-delà, il n'y en a plus qu'une.
+        if largeText {
+            app.launchArguments += [
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM",
+            ]
+        }
         app.launch()
         let recentsTab = app.tabBars.buttons.element(boundBy: 2)
         wait(
