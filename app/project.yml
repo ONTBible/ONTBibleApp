@@ -303,6 +303,9 @@ targets:
           - Literata-Regular.ttf
           - Literata-Italic.ttf
           - Literata-SemiBold.ttf
+          - LiterataONT-Regular.ttf
+          - LiterataONT-Italic.ttf
+          - LiterataONT-SemiBold.ttf
           - EBGaramond-Regular.ttf
           - EBGaramond-Italic.ttf
           - EBGaramond-SemiBold.ttf

@@ -89,8 +89,8 @@ public enum ONTFonts {
     /// de la marque et de l'interface.
     ///
     /// Hauteur d'x 0,507 (SemiBold 0,510), comme SF Pro (0,508) ; Jost 0,460.
-    public static let names = "Literata-Regular"
-    public static let namesStrong = "Literata-SemiBold"
+    public static let names = "LiterataONT-Regular"
+    public static let namesStrong = "LiterataONT-SemiBold"
     /// SF Pro → Literata, à même hauteur d'x : 0,508 / 0,507.
     public static let namesScale: CGFloat = 1.0
     /// Jost SemiBold → Literata SemiBold, à même hauteur d'x : 0,460 / 0,510.
@@ -105,7 +105,7 @@ public enum ONTFonts {
     ///
     /// Une seule coupe, la normale : les mots hébreux du texte sont en graisse
     /// normale, et la couleur porte la distinction.
-    public static let hebreu = "Literata-Italic"
+    public static let hebreu = "LiterataONT-Italic"
 
     /// La hauteur d'x de chaque fonte de lecture, mesurée dans sa table
     /// `OS/2` — pour poser l'hébreu à la même taille apparente que le texte
