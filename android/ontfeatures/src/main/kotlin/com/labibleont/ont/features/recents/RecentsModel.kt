@@ -65,7 +65,9 @@ public class RecentsModel(
         change(tabs.follow(bookId, chapterId, verse, maintenant(), depth))
     }
 
-    public fun activate(tabId: String): Unit = change(tabs.activate(tabId, maintenant()))
+    public fun activate(tabId: String): Unit = change(tabs.activate(tabId))
+
+    public fun enterActiveTab(): Unit = change(tabs.enterActiveTab(maintenant()))
     public fun close(tabId: String): Unit = remove(tabs.close(tabId))
     public fun closeAll(): Unit = remove(tabs.closeAll())
     public fun addGroup(named: String): Unit = change(tabs.addGroup(named, maintenant()).first)

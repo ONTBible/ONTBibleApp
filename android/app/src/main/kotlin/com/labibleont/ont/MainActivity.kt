@@ -1133,6 +1133,12 @@ private fun Racine(
     LaunchedEffect(lecture.derniereLue) {
         lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse, it.depth) }
     }
+    // Une carte n'avance dans « Dernière ouverture » que si sa page arrive à
+    // l'écran : ni au lancement, ni par « Mettre en lecture » (iOS #1281).
+    val chapterOnScreen = lecture.chapitre?.id?.takeIf { ecran == Ecran.Lecture }
+    LaunchedEffect(chapterOnScreen) {
+        if (chapterOnScreen != null) recents.enterActiveTab()
+    }
 
     // ## La pile des renvois suivis
     //

@@ -1517,3 +1517,15 @@ comme iOS : sans cela, chaque synchronisation effaçait `depth`.
 
 Rattrapage d'un comportement d'iOS. Aucun format partagé ne change : `verse`
 était déjà synchronisé, `depth` ne l'est pas.
+
+## 1er janvier 2027 — Android : une carte n'avance que si sa page est à l'écran (#1281) *(local)*
+
+« Dernière ouverture » datait tout enregistrement de la place : la position
+relue au lancement faisait passer la carte en lecture devant une carte ouverte
+depuis, et « Mettre en lecture » la faisait avancer sans ouvrir de page. Suivre
+la lecture écrit désormais la place, jamais la date ; `enterActiveTab` date la
+carte quand le chapitre arrive à l'écran, comme iOS.
+
+### Pourquoi cette entrée est locale
+
+Correction d'un comportement, sur des fichiers qui restent sur l'appareil.
