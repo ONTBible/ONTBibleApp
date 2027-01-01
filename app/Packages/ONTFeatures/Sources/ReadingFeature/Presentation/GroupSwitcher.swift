@@ -495,7 +495,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         }
         .frame(height: height)
         .background {
-            TouchGlow(x: touchPoint, isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened)
+            // Où que le doigt se pose : la barre répond même à côté de la
+            // pastille.
+            ONTTouchGlow(isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened, radius: 92)
+                .offset(x: touchPoint)
                 .frame(width: width, height: height)
                 .clipShape(Capsule())
         }
@@ -1007,33 +1010,6 @@ private struct LensGlass: ViewModifier, @MainActor Animatable {
         content
             .frame(width: max(0, size.width), height: max(0, size.height))
             .modifier(GlassShape(shape: Capsule(), isInteractive: true))
-    }
-}
-
-/// **Une lueur sous le doigt**, où qu'il se pose : la barre répond même à
-/// côté de la pastille. Elle reste quand on réduit les animations — elle
-/// éclaire, elle ne bouge rien.
-private struct TouchGlow: View {
-    let x: CGFloat
-    let isLit: Bool
-
-    @Environment(\.ontTheme) private var theme
-    private let radius: CGFloat = 92
-
-    var body: some View {
-        RadialGradient(
-            colors: [ONTColors.accent(theme.mode).opacity(0.6), ONTColors.accent(theme.mode).opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: radius
-        )
-        .frame(width: radius * 2, height: radius * 2)
-        .scaleEffect(isLit ? 1 : 0.6)
-        .opacity(isLit ? 1 : 0)
-        .animation(isLit ? .easeOut(duration: 0.08) : .easeOut(duration: 0.5), value: isLit)
-        // Elle naît sous le doigt : sans ce bloc, l'allumage animait aussi sa
-        // place, et elle arrivait de l'endroit du toucher d'avant.
-        .geometryGroup()
-        .offset(x: x)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
