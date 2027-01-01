@@ -407,6 +407,7 @@ public struct RecentsTab: View {
                         releasePastTheLast: { release(velocity: 0) },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
+                    .lensMenu(lensUIMenu)
                     // Le clavier prend sa place le temps de nommer un groupe.
                     .opacity(isCreatingGroup ? 0 : 1)
                     .allowsHitTesting(!isCreatingGroup)
@@ -1421,20 +1422,66 @@ public struct RecentsTab: View {
     }
 
     #if os(iOS)
+        /// `title` arrive traduit, par `String(localized:)` à l'appel.
+        private func action(
+            _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
+            state: UIMenuElement.State = .off, _ run: @escaping @MainActor () -> Void
+        ) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes, state: state) {
+                _ in run()
+            }
+        }
+
+        /// `capsuleMenu`, pour le bouton de la pastille : toute entrée ajoutée
+        /// à l'un va dans l'autre.
+        private func lensUIMenu() -> UIMenu {
+            let all = Set(shownTabs.map(\.id))
+            let needsCards: UIMenuElement.Attributes = all.isEmpty ? .disabled : []
+            func sort(_ title: String, _ symbol: String, by order: ReadingTabOrder) -> UIAction {
+                let isArranged = isArranged(by: order)
+                return action(
+                    title, symbol, attributes: all.count < 2 ? .disabled : [],
+                    state: isArranged.wrappedValue ? .on : .off
+                ) { isArranged.wrappedValue = true }
+            }
+            return UIMenu(children: [
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        action(String(localized: "Gérer les groupes"), "list.bullet") { isShowingGroups = true },
+                        action(
+                            String(localized: "Sélectionner des onglets"), "checkmark.circle", attributes: needsCards
+                        ) { startSelecting(with: nil) },
+                    ]),
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        UIMenu(
+                            title: String(localized: "Trier par"), image: UIImage(systemName: "arrow.up.arrow.down"),
+                            children: [
+                                sort(String(localized: "Dernière ouverture"), "clock", by: .lastOpened),
+                                sort(String(localized: "Date d'ajout"), "calendar", by: .dateAdded),
+                                sort(String(localized: "Ordre du canon"), "book", by: .canon),
+                                sort(String(localized: "Manuel"), "hand.draw", by: .manual),
+                            ]),
+                        action(String(localized: "Copier les références"), "link", attributes: needsCards) { copy(all) },
+                    ]),
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        action(
+                            String(localized: "Fermer tous les onglets"), "xmark",
+                            attributes: all.isEmpty ? [.destructive, .disabled] : .destructive
+                        ) { closeAll() }
+                    ]),
+            ])
+        }
+
         /// **Le même menu, pour UIKit** — mêmes entrées, même ordre que
         /// `cardMenu`. Il existe en double parce que le menu et le glisser
         /// d'une carte doivent être deux interactions de la même vue (voir
         /// `CardLift`) ; toute entrée ajoutée à l'un va dans l'autre.
         private func cardUIMenu(_ tab: ReadingTab) -> UIMenu {
-            // `title` arrive traduit, par `String(localized:)` à l'appel.
-            func action(
-                _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
-                _ run: @escaping @MainActor () -> Void
-            ) -> UIAction {
-                UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes) {
-                    _ in run()
-                }
-            }
             let ids: Set<UUID> = [tab.id]
             let groups = recents.tabs.groups.filter { $0.id != recents.current.id }.map { group in
                 UIAction(title: Self.title(of: group)) { _ in

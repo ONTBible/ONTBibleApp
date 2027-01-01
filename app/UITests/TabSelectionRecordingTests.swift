@@ -101,4 +101,34 @@ final class TabSelectionRecordingTests: XCTestCase {
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5), "la sélection ne s'est pas ouverte")
         app.buttons["done-selecting-button"].tap()
     }
+
+    /// À l'appui long, la pastille grossit seule : la barre, elle, ne bouge
+    /// pas (#1324). Et un simple toucher ouvre toujours « Gérer les groupes ».
+    func testLongPressingTheLensLeavesTheBarInPlace() throws {
+        let app = try XCUIApplication.ontRecents(groups: [
+            ("", XCUIApplication.chaptersForTabs), ("Matin", [XCUIApplication.chaptersForTabs[1]]),
+        ])
+        let bar = app.otherElements["group-switcher"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20))
+        let place = bar.frame
+        // Le nom choisi est à gauche de la barre quand d'autres le suivent.
+        let lens = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        lens.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Copier les références"].waitForExistence(timeout: 5), "le menu n'est pas là")
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "menu de la pastille"
+        image.lifetime = .keepAlways
+        add(image)
+        XCTAssertEqual(bar.frame, place, "la barre a bougé")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(2)
+        // Le menu se rouvre, et le doigt levé ne compte pas pour un toucher.
+        lens.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Copier les références"].waitForExistence(timeout: 5), "le menu ne se rouvre pas")
+        XCTAssertFalse(app.staticTexts["Groupes d'onglets"].exists, "l'appui long a compté pour un toucher")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        sleep(2)
+        lens.tap()
+        XCTAssertTrue(app.staticTexts["Groupes d'onglets"].waitForExistence(timeout: 5), "un toucher n'ouvre plus la liste")
+    }
 }
