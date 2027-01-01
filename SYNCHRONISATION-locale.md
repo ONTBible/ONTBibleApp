@@ -1622,3 +1622,14 @@ glisser se retournent. La création d'un groupe par ce geste vient après
 ### Pourquoi cette entrée est locale
 
 Rattrapage du geste d'iOS (#1308), affichage seulement.
+
+## 1er janvier 2027 — Android : adresses et photos de cartes en hébreu *(local)*
+
+Dans une interface en hébreu, « 7 : 19 » s'affichait « 19 : 7 » : l'adresse est
+isolée de gauche à droite (U+2066 … U+2069), dans `ReferenceStyle`, donc sur
+tous les écrans. Les photos des cartes composaient le texte français de droite
+à gauche, alors que la page de lecture se lit de gauche à droite.
+
+### Pourquoi cette entrée est locale
+
+Défauts d'affichage propres à Android.

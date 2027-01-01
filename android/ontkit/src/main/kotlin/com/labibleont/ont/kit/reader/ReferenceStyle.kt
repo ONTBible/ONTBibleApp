@@ -11,9 +11,13 @@ package com.labibleont.ont.kit.reader
  * **À l'écran seulement.** Le texte copié ou partagé garde « 1:6 » — la forme
  * que tout le monde colle et que tout outil relit (`VerseRange.reference`,
  * `Partage`).
+ *
+ * L'adresse est **isolée de gauche à droite** (U+2066 … U+2069) : dans une
+ * interface en hébreu, les espaces coupaient « 7 : 19 » en deux nombres, rangés
+ * à l'envers.
  */
 public object ReferenceStyle {
     public const val CHAPTER_VERSE_SEPARATOR: String = "\u202F:\u202F"
 
-    public fun chapterVerse(unit: String, verse: String): String = unit + CHAPTER_VERSE_SEPARATOR + verse
+    public fun chapterVerse(unit: String, verse: String): String = "\u2066$unit$CHAPTER_VERSE_SEPARATOR$verse\u2069"
 }

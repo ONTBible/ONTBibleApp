@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,8 +38,10 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -62,7 +65,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val CARD_RATIO = 0.72f
 
 /** Le numéro de la façon de photographier : l'augmenter fait reprendre toutes les photos. */
-private const val EDITION = 2
+private const val EDITION = 3
 
 /** La page gardée, aux deux tiers : assez pour une carte qui grandit jusqu'à l'écran. */
 private const val KEPT_SCALE = 2f / 3f
@@ -265,17 +268,21 @@ private fun HiddenPage(
             } else {
                 val chapter = chapterOf(tab) ?: return@Box
                 val list = rememberLazyListState()
-                ChapterScreen(
-                    chapitre = chapter,
-                    reglages = preferences,
-                    livre = bookOf(tab.bookId),
-                    onTerme = {},
-                    versetVise = tab.verse,
-                    // Toujours une profondeur : l'arrivée est posée, sans animation.
-                    depthToRestore = tab.arrivalDepth,
-                    etatListe = list,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Comme la vraie page, qui se lit de gauche à droite même dans une
+                // interface en hébreu (`GlissementDUnite`).
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    ChapterScreen(
+                        chapitre = chapter,
+                        reglages = preferences,
+                        livre = bookOf(tab.bookId),
+                        onTerme = {},
+                        versetVise = tab.verse,
+                        // Toujours une profondeur : l'arrivée est posée, sans animation.
+                        depthToRestore = tab.arrivalDepth,
+                        etatListe = list,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 LaunchedEffect(Unit) {
                     delay(500)
                     snapshotFlow { list.isScrollInProgress }.first { !it }
