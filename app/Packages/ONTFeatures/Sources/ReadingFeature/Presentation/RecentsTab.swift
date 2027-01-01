@@ -2709,6 +2709,11 @@ private struct GroupsList: View {
                             // 16/12/26) — celui des entrées destructives des
                             // menus.
                             .tint(.red)
+                            // À côté, « Renommer », en gris : la liste de
+                            // Safari (capture de Gloire, 1/01/27). Son gris
+                            // foncé : sur `.gray`, le blanc se lit mal.
+                            Button("Renommer", systemImage: "pencil") { startRenaming(group) }
+                                .tint(Color(white: 0.29))
                         }
                     }
                 }
@@ -2815,6 +2820,11 @@ private struct GroupsList: View {
 }
 
 extension GroupsList {
+    private func startRenaming(_ group: ReadingTabGroup) {
+        newName = group.name
+        renaming = group
+    }
+
     private func delete(_ group: ReadingTabGroup) {
         ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
             guard let removal = recents.delete(group: group.id) else { return }
@@ -2840,10 +2850,7 @@ extension GroupsList {
             .disabled(group.tabs.isEmpty)
         if !group.isMain {
             Divider()
-            Button("Renommer", systemImage: "pencil") {
-                newName = group.name
-                renaming = group
-            }
+            Button("Renommer", systemImage: "pencil") { startRenaming(group) }
             Button(role: .destructive) {
                 delete(group)
             } label: {
