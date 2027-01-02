@@ -157,7 +157,7 @@ struct ReadingTabsTests {
     func closeOthersSparesThePinned() {
         var (tabs, a, b, c) = three()
         tabs.setPinned(a, true)
-        tabs.closeOthers(than: b)
+        tabs.closeOthers(than: b, among: Set(tabs.current.tabs.map(\.id)))
         #expect(tabs.current.tabs.map(\.id) == [a, b])
         #expect(tabs.current.activeTabId == b)
         _ = c
@@ -263,11 +263,169 @@ struct ReadingTabsTests {
         #expect(tabs.current.tabs.map(\.id) == [c, b, a])
     }
 
-    @Test("trier par ouverture : le plus récent d'abord")
-    func arrangeByRecentlyOpened() {
-        var (tabs, a, b, c) = three()
-        tabs.arrange(by: .recentlyOpened)
+    // MARK: - Dernière ouverture (#1270)
+
+    private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+
+    /// Trois cartes ouvertes dans l'ordre a, b, c, et rendues par identifiant.
+    private func threeInOrder() -> (ReadingTabs, a: UUID, b: UUID, c: UUID) {
+        var tabs = ReadingTabs.initial(now: t0)
+        let a = tabs.open(bookId: "bereshit", chapterId: "bereshit-1", verse: 1, now: at(1))
+        let b = tabs.open(bookId: "bereshit", chapterId: "bereshit-2", verse: 1, now: at(2))
+        let c = tabs.open(bookId: "shemot", chapterId: "shemot-3", verse: 1, now: at(3))
+        return (tabs, a, b, c)
+    }
+
+    @Test("la dernière carte où l'on est entré passe en tête, pas la dernière créée")
+    func arrangeByLastOpened() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
+        tabs.arrange(by: .lastOpened)
+        #expect(tabs.current.tabs.map(\.id) == [a, c, b])
+    }
+
+    @Test("trier par date d'ajout : rouvrir une carte ne la fait pas avancer")
+    func arrangeByDateAdded() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .dateAdded)
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+    }
+
+    @Test("le tri choisi survit au redémarrage")
+    func theOrderIsSaved() throws {
+        var (tabs, _, _, _) = threeInOrder()
+        tabs.arrange(by: .canon)
+        let read = try JSONDecoder().decode(ReadingTabs.self, from: JSONEncoder().encode(tabs))
+        #expect(read.current.order == .canon)
+    }
+
+    @Test("le tri se garde : la carte ouverte ensuite passe devant")
+    func theOrderIsKept() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.activate(b)
+        tabs.enterActiveTab(now: at(10))
+        tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.map(\.id) == [b, c, a])
+    }
+
+    @Test("une ḥuqqah relue passe devant aussi")
+    func aChuqqahComesFirst() throws {
+        var (tabs, _, _, _) = threeInOrder()
+        tabs.follow(chuqqah: "x", block: nil, now: at(4))
+        tabs.arrange(by: .lastOpened)
+        tabs.enterActiveTab(now: at(5))
+        tabs.follow(bookId: "shemot", chapterId: "shemot-4", verse: 1, now: at(5))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.first?.chapterId == "shemot-4")
+        tabs.follow(chuqqah: "x", block: 2, now: at(6))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.first?.chuqqahId == "x")
+    }
+
+    @Test("fermer les autres épargne les cartes qu'on ne voit pas")
+    func closeOthersSparesTheHidden() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.closeOthers(than: a, among: [a, b])
+        #expect(tabs.current.tabs.map(\.id) == [a, c])
+    }
+
+    @Test("la ḥuqqah en lecture est la dernière ouverte ; la fermer désigne la précédente")
+    func theChuqqahInReadingIsTheLastOpened() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        #expect(tabs.current.chuqqahInReading == nil)
+        tabs.follow(chuqqah: "a", block: 1, now: t0)
+        tabs.follow(chuqqah: "b", block: 1, now: t0.addingTimeInterval(60))
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "b")
+        tabs.follow(chuqqah: "a", block: nil, now: t0.addingTimeInterval(120))
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "a")
+        tabs.close(try #require(tabs.current.chuqqahInReading).id)
+        #expect(tabs.current.chuqqahInReading?.chuqqahId == "b")
+        #expect(tabs.current.activeTab == nil)
+    }
+
+    @Test("une ḥuqqah ne se duplique pas : elle a une seule carte par groupe")
+    func aChuqqahIsNotDuplicated() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        tabs.follow(chuqqah: "x", block: 1, now: t0)
+        #expect(tabs.duplicate(try #require(tabs.current.tabs.first).id, now: t0) == nil)
+        #expect(tabs.current.tabs.count == 1)
+    }
+
+    @Test("préparer une page sans la montrer ne fait pas avancer sa carte")
+    func preparingAPageIsNotOpeningIt() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.activate(a)
+        tabs.follow(bookId: "bereshit", chapterId: "bereshit-1", verse: 1, now: at(10))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+    }
+
+    @Test("lire la carte déjà en tête ne change pas sa date : rien de plus à enregistrer")
+    func readingOnDoesNotTouchTheDate() {
+        var (tabs, _, _, _) = threeInOrder()
+        let before = tabs
+        tabs.enterActiveTab(now: at(50))
+        #expect(tabs == before)
+    }
+
+    @Test("sans rien choisir, un groupe est trié par dernière ouverture")
+    func lastOpenedIsTheDefault() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+        tabs.addGroup(named: "Étude")
+        #expect(tabs.current.order == .lastOpened)
+    }
+
+    @Test("ranger une carte à la main met fin au tri")
+    func movingByHandEndsTheOrder() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.move(a, to: 0)
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.order == .manual)
+        #expect(tabs.current.tabs.map(\.id) == [a, c, b])
+    }
+
+    @Test("reposer une carte à sa place ne met pas fin au tri")
+    func puttingACardBackKeepsTheOrder() {
+        var (tabs, a, _, _) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.move(a, to: 2)
+        #expect(tabs.current.order == .lastOpened)
+    }
+
+    @Test("choisir « Manuel » laisse les cartes où elles sont")
+    func manualFreezesTheCards() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.arrange(by: .manual)
+        tabs.activate(a)
+        tabs.enterActiveTab(now: at(10))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+    }
+
+    @Test("sans la place des livres, l'ordre du canon attend au lieu de mélanger")
+    func canonWaitsForTheBooks() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .canon)
+        #expect(tabs.current.tabs.map(\.id) == [a, b, c])
+        tabs.keepSorted(bookRank: ["shemot": 0, "bereshit": 1])
+        #expect(tabs.current.tabs.map(\.id) == [c, a, b])
+    }
+
+    @Test("un fichier d'avant le tri se lit : « Dernière ouverture », la date d'ouverture fait foi")
+    func decodesAFileWithoutAnOrder() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000002","name":"","createdAt":0,"tabs":[{"id":"00000000-0000-0000-0000-000000000001","bookId":"bereshit","chapterId":"bereshit-1","openedAt":7}]}"#
+        let group = try JSONDecoder().decode(ReadingTabGroup.self, from: Data(json.utf8))
+        #expect(group.order == .lastOpened)
+        #expect(group.tabs.first?.lastOpenedAt == group.tabs.first?.openedAt)
     }
 
     @Test("un fichier d'avant l'épinglage se lit, rien n'y est épinglé")
@@ -333,5 +491,17 @@ struct ReadingTabsTests {
         #expect(tabs.groups.map(\.id) == [main, b, a])
         tabs.moveGroups(fromOffsets: [2], toOffset: 0)
         #expect(tabs.groups.first?.id == main)
+    }
+
+    @Test("la place exacte dans le verset suit la lecture, et un vieux fichier n'en a pas")
+    func depthFollowsTheReading() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        tabs.follow(bookId: "shemot", chapterId: "shemot-3", verse: 4, depth: 0.5)
+        #expect(tabs.current.tabs[0].depth == 0.5)
+        tabs.follow(bookId: "shemot", chapterId: "shemot-4", verse: 1)
+        #expect(tabs.current.tabs[0].depth == nil)
+
+        let old = #"{"id":"6F1B2C9E-0000-4000-8000-000000000000","bookId":"shemot","chapterId":"shemot-3","verse":4,"openedAt":0}"#
+        #expect(try JSONDecoder().decode(ReadingTab.self, from: Data(old.utf8)).depth == nil)
     }
 }

@@ -35,6 +35,8 @@ sys.path.insert(0, str(RACINE / "scripts"))
 from compte_du_corpus import phrase  # noqa: E402
 
 GABARIT = RACINE / "app" / "AppStore" / "fiche.json"
+# « Description can't contain the following character(s) » — 31 décembre 2026.
+REFUSED_SIGN = "ʾ"
 
 
 def remplir(valeur):
@@ -59,6 +61,9 @@ def main() -> int:
     restants = [m for m in ("{{phrase}}", "{{phrase-bas}}") if m in json.dumps(fiche, ensure_ascii=False)]
     if restants:
         print(f"marqueurs non remplacés : {restants}", file=sys.stderr)
+        return 1
+    if REFUSED_SIGN in json.dumps(fiche["locales"], ensure_ascii=False):
+        print(f"Apple refuse « {REFUSED_SIGN} » dans la fiche : écrire le mot sans lui", file=sys.stderr)
         return 1
     sortie = pathlib.Path(sys.argv[1])
     sortie.write_text(json.dumps(fiche, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -354,7 +354,7 @@ public struct ONTLienDePile<Route: Hashable, Etiquette: View>: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontLigne)
         #else
             NavigationLink(value: route) { etiquette() }
         #endif

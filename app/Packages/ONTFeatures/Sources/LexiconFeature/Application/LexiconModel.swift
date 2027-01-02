@@ -4,8 +4,8 @@ import Observation
 
 /// Le modèle du lexique.
 ///
-/// Ne dépend que de `GlossaryRepository` : la feature n'a aucune raison de
-/// pouvoir lire le corpus, et ne le peut donc pas.
+/// La feature n'a aucune raison de pouvoir lire le corpus, et ne le peut donc
+/// pas. Il ne lui en faut que les noms des livres, reçus par `bookOutline`.
 @MainActor
 @Observable
 public final class LexiconModel {
@@ -15,6 +15,7 @@ public final class LexiconModel {
     private let sourceLexicon: any SourceLexiconRepository
     private let arrivals: any ArrivalsRepository
     private let now: @Sendable () -> Date
+    private let bookOutline: @MainActor (String) -> BookOutline?
 
     /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
     /// lit dans sa part, à l'ouverture.
@@ -55,7 +56,8 @@ public final class LexiconModel {
         feuilles: any PrononciationRepository,
         sourceLexicon: any SourceLexiconRepository = NoSourceLexicon(),
         arrivals: any ArrivalsRepository = NoArrivals(),
-        now: @escaping @Sendable () -> Date = { .now }
+        now: @escaping @Sendable () -> Date = { .now },
+        bookOutline: @escaping @MainActor (String) -> BookOutline? = { _ in nil }
     ) {
         self.glossary = glossary
         self.shemot = shemot
@@ -63,6 +65,7 @@ public final class LexiconModel {
         self.sourceLexicon = sourceLexicon
         self.arrivals = arrivals
         self.now = now
+        self.bookOutline = bookOutline
         load()
     }
 
@@ -174,6 +177,9 @@ public final class LexiconModel {
         entry(lemma) == nil && lemma.hasPrefix("grc-")
     }
 
+    /// Le livre d'un passage, pour le nommer.
+    public func book(_ bookId: String) -> BookOutline? { bookOutline(bookId) }
+
     /// Les passages où un intraduisible paraît.
     ///
     /// `bodyOnly` répond à « où ce mot est dans le texte », par opposition à
@@ -194,6 +200,7 @@ public final class LexiconModel {
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
         case divineNames = "Noms de YHWH"  // ne se traduit pas : identifiant
         case persons = "Personnes"  // ne se traduit pas : identifiant, le libellé est `label`
+        case figures = "Figures"  // ne se traduit pas : identifiant, le libellé est `label`
         case places = "Lieux"  // ne se traduit pas : identifiant, le libellé est `label`
         case peoples = "Peuples"  // ne se traduit pas : identifiant, le libellé est `label`
         case messengers = "Messagers"  // ne se traduit pas : identifiant, le libellé est `label`
@@ -210,6 +217,7 @@ public final class LexiconModel {
             case .words: String(localized: "Mots")
             case .divineNames: String(localized: "Noms de YHWH")
             case .persons: String(localized: "Personnes")
+            case .figures: String(localized: "Figures")
             case .places: String(localized: "Lieux")
             case .peoples: String(localized: "Peuples")
             case .messengers: String(localized: "Messagers")
@@ -234,7 +242,8 @@ public final class LexiconModel {
             switch self {
             case .all: nil
             case .tagged, .fixed, .verbs, .words: .words
-            case .shemot, .divineNames, .persons, .places, .peoples, .messengers, .foreignGods:
+            case .shemot, .divineNames, .persons, .figures, .places, .peoples, .messengers,
+                .foreignGods:
                 .names
             }
         }
@@ -253,7 +262,7 @@ public final class LexiconModel {
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
         // devoir aller chercher le tout ». Suivent les trois espèces. Le
         // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064). Le
-        // 30/12/26, les noms se partagent en six sortes (#1109) : la feuille
+        // 30/12/26, les noms se partagent en sortes (#1109) : la feuille
         // les réunit sous leur titre, et les mots sous le leur.
     }
 

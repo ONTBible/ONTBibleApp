@@ -1,6 +1,5 @@
 package com.labibleont.ont.designsystem.text
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,8 +27,6 @@ import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.kit.corpus.Block
-import com.labibleont.ont.kit.corpus.Inline
-import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.ReadingPreferences
 
 /**
@@ -66,7 +63,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
  * peut pas arriver : la prose de fiche n'en porte pas.
  *
  * Les tableaux arrivent depuis le 16/12/26 (iOS #745) : `blocs_de_prose` les
- * recollait en paragraphe à barres verticales. Voir [RangeeDeTableau].
+ * recollait en paragraphe à barres verticales. Voir [ProseTable].
  */
 @Composable
 public fun BlocDeFiche(
@@ -88,8 +85,19 @@ public fun BlocDeFiche(
     // n'a pas encore employée.
     val corps = preferences.textSize.toFloat()
 
-    fun rendu(nodes: kotlin.collections.List<com.labibleont.ont.kit.corpus.Inline>) =
-        ONTTextRenderer.compose(nodes, typo, showGloss = showGloss, showLevel3 = showLevel3)
+    val links = LocalEntryLinks.current
+
+    fun rendu(nodes: kotlin.collections.List<com.labibleont.ont.kit.corpus.Inline>): AnnotatedString {
+        val text = ONTTextRenderer.compose(
+            nodes,
+            typo,
+            showGloss = showGloss,
+            showLevel3 = showLevel3,
+            onTerme = links?.onTerm,
+            onShem = links?.onShem,
+        )
+        return if (links == null) text else text.keepingLinksThatOpen(links)
+    }
 
     when (bloc) {
         is Block.Paragraph -> Text(
@@ -106,7 +114,7 @@ public fun BlocDeFiche(
         // titres sortaient à la taille et à l'encre du corps, et l'or des `##`
         // ne s'est jamais vu sur Android (relevé sur émulateur le 17/12/26).
         is Block.Heading -> Text(
-            rendu(bloc.nodes).imposant(
+            rendu(bloc.nodes).imposing(
                 SpanStyle(
                     fontFamily = ONTFonts.display,
                     fontSize = tailleDeTitre(corps, bloc.level, titresPleins),
@@ -206,7 +214,7 @@ public fun BlocDeFiche(
                     append(corpsDeCitation)
                     if (!ouverte) append("\u00A0»")
                 },
-                lineHeight = (corps * HAUTEUR_NATURELLE_DE_LIGNE + INTERLIGNE_DE_CITATION).sp,
+                lineHeight = (corps * NATURAL_LINE_HEIGHT + INTERLIGNE_DE_CITATION).sp,
                 modifier = modifier.padding(start = 22.dp, bottom = 10.dp),
             )
         }
@@ -216,23 +224,17 @@ public fun BlocDeFiche(
             color = ONTColors.separator(theme),
         )
 
-        // **Un tableau se lit rangée par rangée, de haut en bas**, et non dans
-        // la grille des chapitres : sur un téléphone, avec le texte agrandi,
-        // ses cellules longues débordaient et une troisième colonne sortait de
-        // l'écran (vu par iOS sur simulateur).
-        is Block.Table -> Column(modifier = modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            bloc.rows.forEachIndexed { rang, cellules ->
-                if (rang > 0) {
-                    HorizontalDivider(color = ONTColors.separator(theme), modifier = Modifier.padding(vertical = 10.dp))
-                }
-                RangeeDeTableau(
-                    entetes = bloc.headers,
-                    cellules = cellules,
-                    rendu = ::rendu,
-                    tailleDeLegende = (corps * RAPPORT_DE_LEGENDE).sp,
-                )
-            }
-        }
+        // Pas la grille des chapitres : sur un téléphone, avec le texte
+        // agrandi, ses cellules longues débordaient. La forme est dans
+        // [ProseTable].
+        is Block.Table -> ProseTable(
+            headers = bloc.headers,
+            rows = bloc.rows,
+            onSurface = titresPleins,
+            textSize = corps,
+            render = ::rendu,
+            modifier = modifier.padding(bottom = 10.dp),
+        )
 
         is Block.Verses -> Unit
     }
@@ -246,7 +248,7 @@ public fun BlocDeFiche(
 private const val INTERLIGNE_DE_CITATION = 4f
 
 /** La hauteur de ligne naturelle de la Literata, à peu près 1,3 fois le corps. */
-private const val HAUTEUR_NATURELLE_DE_LIGNE = 1.3f
+internal const val NATURAL_LINE_HEIGHT = 1.3f
 
 private fun tailleDeTitre(corps: Float, niveau: Int, titresPleins: Boolean): TextUnit = (
     corps * when {
@@ -262,40 +264,7 @@ private fun couleurDeTitre(niveau: Int, theme: com.labibleont.ont.kit.reader.Rea
     if (niveau <= 2) ONTColors.accent(theme) else ONTColors.ink(theme)
 
 /** Pose un style sur tout le texte, par-dessus ceux du rendu riche. */
-private fun AnnotatedString.imposant(style: SpanStyle): AnnotatedString = buildAnnotatedString {
-    append(this@imposant)
+internal fun AnnotatedString.imposing(style: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(this@imposing)
     addStyle(style, 0, length)
-}
-
-/** `caption` d'iOS sur `body` : 12 / 17. */
-private const val RAPPORT_DE_LEGENDE = 12f / 17f
-
-/**
- * Une rangée de tableau, posée en hauteur : la première cellule la titre en
- * demi-gras, les autres suivent dessous. Avec deux colonnes, la seconde se
- * comprend seule ; au-delà, chaque valeur dit à quelle colonne elle répond.
- */
-@Composable
-private fun RangeeDeTableau(
-    entetes: kotlin.collections.List<kotlin.collections.List<Inline>>,
-    cellules: kotlin.collections.List<kotlin.collections.List<Inline>>,
-    rendu: (kotlin.collections.List<Inline>) -> AnnotatedString,
-    tailleDeLegende: TextUnit,
-) {
-    val theme = LocalReadingTheme.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        cellules.firstOrNull()?.let { Text(rendu(it), fontWeight = FontWeight.SemiBold) }
-        cellules.drop(1).forEachIndexed { rang, cellule ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (cellules.size > 2) {
-                    // En texte brut : le rendu riche porte sa propre taille et
-                    // sa propre encre, qui l'emporteraient sur la légende.
-                    entetes.getOrNull(rang + 1)?.let {
-                        Text(it.plainText(), fontSize = tailleDeLegende, color = ONTColors.inkSoft(theme))
-                    }
-                }
-                Text(rendu(cellule))
-            }
-        }
-    }
 }

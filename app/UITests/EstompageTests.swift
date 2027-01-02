@@ -168,7 +168,7 @@ final class EstompageTests: XCTestCase {
 
         // Annuler la sélection **sans défiler** : la croix de la barre vide la
         // désignation et laisse la page exactement où elle est.
-        let croix = app.buttons["xmark"]
+        let croix = app.buttons["deselect-verses"]
         XCTAssertTrue(croix.waitForExistence(timeout: 5),
                       "la croix qui annule la sélection est introuvable — "
                       + "sans elle, les deux mesures ne portent pas sur la même page")

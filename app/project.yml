@@ -196,6 +196,11 @@ targets:
         # **chaque** envoi et bloque la distribution tant qu'on n'a pas répondu.
         ITSAppUsesNonExemptEncryption: false
 
+        # **120 images par seconde sur un iPhone Pro.** Sans cette clé, iOS
+        # borne à 60 tout mouvement que l'app dessine elle-même — les groupes de
+        # Récents sous le doigt, à côté d'un défilement du système à 120 (#1305).
+        CADisableMinimumFrameDurationOnPhone: true
+
         CFBundleDisplayName: La Bible ONT
 
         # La version publique — **à monter dès qu'Apple a approuvé la
@@ -232,7 +237,7 @@ targets:
         #
         # Le numéro de build, lui, n'a pas ce problème : il est daté et croît
         # tout seul (voir l'en-tête de `.github/workflows/livraison.yml`).
-        CFBundleShortVersionString: "1.1.0"
+        CFBundleShortVersionString: "1.1.1"
         CFBundleVersion: "1"
         # Sans cette clé, iOS lance l'app en mode compatibilité letterboxé.
         # Le dictionnaire vide suffit : il déclare une scène de lancement
@@ -376,7 +381,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Verset du jour
-        CFBundleShortVersionString: "1.1.0"
+        CFBundleShortVersionString: "1.1.1"
         CFBundleVersion: "1"
         UIAppFonts:
           - Literata-Regular.ttf
@@ -536,7 +541,7 @@ targets:
         # l'infobulle du Dock ne lisent le nom localisé que si l'app le
         # déclare ici. Sans cette clé, ils restaient sur le nom du disque.
         LSHasLocalizedDisplayName: true
-        CFBundleShortVersionString: "1.1.0"
+        CFBundleShortVersionString: "1.1.1"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
         ONTWebBaseURL: https://ontbible.com

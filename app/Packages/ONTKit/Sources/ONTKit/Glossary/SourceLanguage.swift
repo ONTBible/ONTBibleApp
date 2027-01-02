@@ -57,9 +57,11 @@ public enum WordNature: Hashable, Sendable {
 /// pays : une fiche en porte autant qu'il en faut, dans l'ordre du vault.
 public enum ShemNature: Hashable, Sendable {
     case person
+    /// Qui n'existe que dans une parabole, un poème ou une vision : le semeur.
+    case figure
     case place
     case people
-    /// *Mīkhāʾél*, *Gavřīʾél* : un envoyé.
+    /// *MīkhāʾÉl*, *GavřīʾÉl* : un envoyé.
     case messenger
     /// Un dieu des nations : *Baʿal*, *Dāgōn*.
     case foreignGod
@@ -70,6 +72,7 @@ public enum ShemNature: Hashable, Sendable {
     public init?(code: String) {
         switch code {
         case "personne": self = .person  // ne se traduit pas : valeur du fil
+        case "figure": self = .figure  // ne se traduit pas : valeur du fil
         case "lieu": self = .place  // ne se traduit pas : valeur du fil
         case "peuple": self = .people  // ne se traduit pas : valeur du fil
         case "messager": self = .messenger  // ne se traduit pas : valeur du fil

@@ -12,8 +12,12 @@ import java.util.UUID
  * - `open` ajoute **toujours** un onglet, qui devient l'actif — un résultat de
  *   recherche, un livre ouvert depuis le sommaire, la carte « + » ;
  * - `follow` fait suivre l'actif à la lecture, et en crée un s'il n'y en a pas ;
- * - fermer l'actif désigne le suivant, sinon le précédent, sinon rien.
+ * - fermer l'actif désigne le suivant, sinon le précédent, sinon rien ;
+ * - une ḥuqqah a sa carte, une par groupe, jamais active (#1288).
  */
+
+/** Le « livre » sous lequel une carte de ḥuqqah est rangée, comme iOS. */
+private const val CHUQQOT_SHELF = "chuqqot"
 
 public data class ReadingTab(
     val id: String = UUID.randomUUID().toString(),
@@ -23,10 +27,43 @@ public data class ReadingTab(
     val openedAt: Long,
     /** Épinglé : « fermer les autres » l'épargne (iOS #636). */
     val isPinned: Boolean = false,
-)
+    /**
+     * La dernière fois qu'on y est entré. Nul : jamais rouvert depuis
+     * [openedAt], ou un fichier d'avant ce tri (#1270).
+     */
+    val reopenedAt: Long? = null,
+    /** Voir [ReadingPosition.depth]. */
+    val depth: Double? = null,
+) {
+    val lastOpenedAt: Long get() = reopenedAt ?: openedAt
 
-/** Les deux tris de « Trier par » (iOS #636). */
-public enum class ReadingTabOrder { CANON, RECENTLY_OPENED }
+    /** La profondeur à laquelle la carte montre la page, donc celle où elle se rouvre. */
+    val arrivalDepth: Double get() = depth ?: 0.0
+
+    /** La ḥuqqah que cette carte tient, ou `null` pour un passage de la Bible. */
+    val chuqqahId: String? get() = chapterId.takeIf { bookId == CHUQQOT_SHELF }
+
+    /** Faux pour une ḥuqqah : elle n'a qu'une carte par groupe (iOS #1290). */
+    val canBeDuplicated: Boolean get() = chuqqahId == null
+
+    /** La Bible ne reprend qu'un chapitre : une ḥuqqah n'est jamais la carte active. */
+    internal val canBeActive: Boolean get() = chuqqahId == null
+}
+
+/** L'ordre dans lequel « Trier par » range les onglets, **et les garde** (#1270). */
+public enum class ReadingTabOrder {
+    /** Le dernier où l'on est entré en premier. */
+    LAST_OPENED,
+
+    /** La carte créée le plus récemment en premier, rouverte depuis ou non. */
+    DATE_ADDED,
+
+    /** L'ordre des livres du corpus, puis des unités, puis des versets. */
+    CANON,
+
+    /** L'ordre du lecteur : celui où il a posé ses cartes à la main. */
+    MANUAL,
+}
 
 public data class ReadingTabGroup(
     val id: String = UUID.randomUUID().toString(),
@@ -34,10 +71,49 @@ public data class ReadingTabGroup(
     val tabs: List<ReadingTab> = emptyList(),
     val activeTabId: String? = null,
     val createdAt: Long,
+    /**
+     * Le tri que le groupe garde — « Dernière ouverture » tant que le lecteur
+     * n'en a pas choisi un autre (Gloire, 1/01/27).
+     */
+    val order: ReadingTabOrder = ReadingTabOrder.LAST_OPENED,
 ) {
     /** Le principal est le seul au nom vide. */
     val isMain: Boolean get() = name.isEmpty()
     val activeTab: ReadingTab? get() = tabs.firstOrNull { it.id == activeTabId }
+
+    /**
+     * **La ḥuqqah en lecture** : la dernière ouverte (iOS #1292). Rien à retenir
+     * de plus que les dates, et la fermer désigne d'elle-même la précédente.
+     */
+    val chuqqahInReading: ReadingTab? get() = tabs.filter { it.chuqqahId != null }.maxByOrNull { it.lastOpenedAt }
+    internal val firstTabForTheBible: String? get() = tabs.firstOrNull { it.canBeActive }?.id
+
+    /**
+     * Tant que la carte est déjà la dernière ouverte, rien ne change, donc
+     * rien ne s'enregistre.
+     */
+    internal fun markOpened(tabId: String, now: Long): ReadingTabGroup {
+        val opened = tabs.firstOrNull { it.id == tabId }?.lastOpenedAt ?: return this
+        val latestOther = tabs.filter { it.id != tabId }.maxOfOrNull { it.lastOpenedAt } ?: return this
+        if (opened > latestOther) return this
+        return copy(tabs = tabs.map { if (it.id == tabId) it.copy(reopenedAt = now) else it })
+    }
+
+    internal fun sorted(bookRank: Map<String, Int>): ReadingTabGroup {
+        val comparator: Comparator<ReadingTab> = when (order) {
+            ReadingTabOrder.MANUAL -> return this
+            ReadingTabOrder.LAST_OPENED -> compareByDescending { it.lastOpenedAt }
+            ReadingTabOrder.DATE_ADDED -> compareByDescending { it.openedAt }
+            ReadingTabOrder.CANON -> {
+                // Sans la place des livres, trier mélangerait tout.
+                if (bookRank.isEmpty()) return this
+                compareBy<ReadingTab> { bookRank[it.bookId] ?: Int.MAX_VALUE }
+                    .then { a, b -> naturalCompare(a.chapterId, b.chapterId) }
+                    .thenBy { it.verse ?: 0 }
+            }
+        }
+        return copy(tabs = tabs.sortedWith(comparator))
+    }
 }
 
 public class ReadingTabs private constructor(
@@ -51,21 +127,50 @@ public class ReadingTabs private constructor(
         ReadingTabs(groups.map { if (it.id == current.id) transform(it) else it }, currentGroupId)
 
     /** Un nouvel onglet, qui devient l'actif. Rend aussi son identifiant. */
-    public fun open(bookId: String, chapterId: String, verse: Int?, now: Long): Pair<ReadingTabs, String> {
-        val tab = ReadingTab(bookId = bookId, chapterId = chapterId, verse = verse, openedAt = now)
+    public fun open(bookId: String, chapterId: String, verse: Int?, now: Long, depth: Double? = null): Pair<ReadingTabs, String> {
+        val tab = ReadingTab(bookId = bookId, chapterId = chapterId, verse = verse, openedAt = now, depth = depth)
         return withCurrent { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) } to tab.id
     }
 
-    /** L'actif suit la lecture ; sans actif, la lecture en devient un. */
-    public fun follow(bookId: String, chapterId: String, verse: Int?, now: Long): ReadingTabs {
-        val actif = current.activeTab ?: return open(bookId, chapterId, verse, now).first
+    /** L'actif suit la lecture ; sans actif, la lecture en devient un. *
+     * Ce n'est pas une ouverture : la place s'écrit aussi au lancement, ou
+     * quand une page se prépare sans se montrer. Voir [enterActiveTab].
+     */
+    public fun follow(bookId: String, chapterId: String, verse: Int?, now: Long, depth: Double? = null): ReadingTabs {
+        val actif = current.activeTab ?: return open(bookId, chapterId, verse, now, depth).first
         return withCurrent { g ->
-            g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse) else it })
+            g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse, depth = depth) else it })
+        }
+    }
+
+    /**
+     * Une ḥuqqah lue a sa carte, une seule par groupe : la relire la retrouve.
+     * [block] est nul à l'ouverture, avant tout défilement : la place d'avant
+     * est gardée. La carte active ne bouge pas, c'est celle de la Bible.
+     */
+    public fun followChuqqah(id: String, block: Int?, now: Long): ReadingTabs {
+        val card = current.tabs.firstOrNull { it.chuqqahId == id }
+            ?: return withCurrent {
+                it.copy(tabs = it.tabs + ReadingTab(bookId = CHUQQOT_SHELF, chapterId = id, verse = block, openedAt = now))
+            }
+        return withCurrent { g ->
+            val tabs = if (block == null) g.tabs else g.tabs.map { if (it.id == card.id) it.copy(verse = block) else it }
+            g.copy(tabs = tabs).markOpened(card.id, now)
         }
     }
 
     public fun activate(tabId: String): ReadingTabs =
-        if (current.tabs.none { it.id == tabId }) this else withCurrent { it.copy(activeTabId = tabId) }
+        if (current.tabs.none { it.id == tabId && it.canBeActive }) this
+        else withCurrent { it.copy(activeTabId = tabId) }
+
+    /**
+     * Le lecteur entre dans la page de la carte active : elle est à l'écran.
+     * C'est la seule chose que « Dernière ouverture » retient (iOS #1281).
+     */
+    public fun enterActiveTab(now: Long): ReadingTabs {
+        val active = current.activeTab ?: return this
+        return withCurrent { it.markOpened(active.id, now) }
+    }
 
     public fun close(tabId: String): ReadingTabs {
         val g = current
@@ -75,7 +180,7 @@ public class ReadingTabs private constructor(
         val actif = when {
             g.activeTabId != tabId -> g.activeTabId
             reste.isEmpty() -> null
-            else -> reste[minOf(t, reste.size - 1)].id
+            else -> (reste.drop(t).firstOrNull { it.canBeActive } ?: reste.take(t).lastOrNull { it.canBeActive })?.id
         }
         return withCurrent { it.copy(tabs = reste, activeTabId = actif) }
     }
@@ -122,7 +227,7 @@ public class ReadingTabs private constructor(
     private fun ReadingTabGroup.without(ids: Set<String>): ReadingTabGroup {
         if (tabs.none { it.id in ids }) return this
         val reste = tabs.filter { it.id !in ids }
-        val actif = if (activeTabId != null && activeTabId in ids) reste.firstOrNull()?.id else activeTabId
+        val actif = if (activeTabId != null && activeTabId in ids) reste.firstOrNull { it.canBeActive }?.id else activeTabId
         return copy(tabs = reste, activeTabId = actif)
     }
 
@@ -130,11 +235,14 @@ public class ReadingTabs private constructor(
     public fun close(ids: Set<String>): ReadingTabs = mapGroups { it.without(ids) }
 
     /** Ferme tous les onglets du groupe courant sauf [tabId] — et les épinglés. */
-    public fun closeOthers(tabId: String): ReadingTabs {
+    public fun closeOthers(tabId: String, among: Set<String>? = null): ReadingTabs {
         val g = current
         if (g.tabs.none { it.id == tabId }) return this
-        val reste = g.tabs.filter { it.id == tabId || it.isPinned }
-        val actif = g.activeTabId?.takeIf { a -> reste.any { it.id == a } } ?: tabId
+        // `among` : les cartes qu'on voit. Les autres ne bougent pas.
+        val reste = g.tabs.filter { it.id == tabId || it.isPinned || (among != null && it.id !in among) }
+        val actif = g.activeTabId?.takeIf { a -> reste.any { it.id == a } }
+            ?: tabId.takeIf { g.activeTabId != null && reste.any { it.id == tabId && it.canBeActive } }
+            ?: reste.firstOrNull { it.canBeActive }?.id
         return withCurrent { it.copy(tabs = reste, activeTabId = actif) }
     }
 
@@ -148,20 +256,29 @@ public class ReadingTabs private constructor(
         val t = g.tabs.indexOfFirst { it.id == tabId }
         if (t < 0) return this to null
         val o = g.tabs[t]
-        val copie = ReadingTab(bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now)
+        if (!o.canBeDuplicated) return this to null
+        val copie = ReadingTab(
+            bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now,
+            reopenedAt = o.lastOpenedAt, depth = o.depth,
+        )
         val tabs = g.tabs.toMutableList().apply { add(t + 1, copie) }
         return withCurrent { it.copy(tabs = tabs) } to copie.id
     }
 
-    /** Glisser-déposer : la destination se compte **après** le retrait. */
+    /**
+     * Glisser-déposer : la destination se compte **après** le retrait. Ranger à
+     * la main met fin au tri ; reposer la carte à sa place ne range rien.
+     */
     public fun move(tabId: String, to: Int): ReadingTabs {
         val g = current
         val t = g.tabs.indexOfFirst { it.id == tabId }
         if (t < 0) return this
         val tabs = g.tabs.toMutableList()
         val tab = tabs.removeAt(t)
-        tabs.add(to.coerceIn(0, tabs.size), tab)
-        return withCurrent { it.copy(tabs = tabs) }
+        val place = to.coerceIn(0, tabs.size)
+        if (place == t) return this
+        tabs.add(place, tab)
+        return withCurrent { it.copy(tabs = tabs, order = ReadingTabOrder.MANUAL) }
     }
 
     /**
@@ -175,22 +292,21 @@ public class ReadingTabs private constructor(
         if (partants.isEmpty()) return this
         return mapGroups { g ->
             when (g.id) {
-                destination.id -> g.copy(tabs = g.tabs + partants, activeTabId = g.activeTabId ?: partants.first().id)
+                destination.id -> g.copy(tabs = g.tabs + partants, activeTabId = g.activeTabId ?: partants.firstOrNull { it.canBeActive }?.id)
                 else -> g.without(ids)
             }
         }
     }
 
-    /** « Trier par » : le canon (livre, unité en ordre naturel, verset), ou l'ouverture la plus récente. */
-    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): ReadingTabs {
-        val tri: Comparator<ReadingTab> = when (by) {
-            ReadingTabOrder.RECENTLY_OPENED -> compareByDescending { it.openedAt }
-            ReadingTabOrder.CANON -> compareBy<ReadingTab> { bookRank[it.bookId] ?: Int.MAX_VALUE }
-                .then { a, b -> naturalCompare(a.chapterId, b.chapterId) }
-                .thenBy { it.verse ?: 0 }
-        }
-        return withCurrent { it.copy(tabs = it.tabs.sortedWith(tri)) }
-    }
+    /**
+     * Trier le groupe courant, **et garder ce tri**. [bookRank] donne la place
+     * de chaque livre dans le corpus ; un livre inconnu passe après les autres.
+     */
+    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): ReadingTabs =
+        withCurrent { it.copy(order = by).sorted(bookRank) }
+
+    /** Chaque groupe trié le reste, quoi qu'on y ait ouvert ou déplacé. */
+    public fun keepSorted(bookRank: Map<String, Int>): ReadingTabs = mapGroups { it.sorted(bookRank) }
 
     /**
      * Réordonne les groupes, à la façon de `List.onMove` : la destination se
@@ -227,7 +343,9 @@ public class ReadingTabs private constructor(
             if (g < 0) continue
             val tabs = reopened[g].tabs.toMutableList()
             group.tabs.forEachIndexed { place, tab ->
-                if (tab.id in removal.closedTabIds && tabs.none { it.id == tab.id }) tabs.add(minOf(place, tabs.size), tab)
+                // Une ḥuqqah relue entre-temps a déjà sa carte, sous un autre identifiant.
+                val held = tabs.any { it.id == tab.id || (tab.chuqqahId != null && it.chuqqahId == tab.chuqqahId) }
+                if (tab.id in removal.closedTabIds && !held) tabs.add(minOf(place, tabs.size), tab)
             }
             val designated = removal.after.groups.firstOrNull { it.id == group.id }?.activeTabId
             val untouched = reopened[g].activeTabId == designated && tabs.any { it.id == group.activeTabId }
@@ -256,7 +374,7 @@ public class ReadingTabs private constructor(
             val g = groups.ifEmpty { listOf(ReadingTabGroup(name = "", createdAt = now)) }.map { grp ->
                 // Un groupe qui a des onglets en a toujours un actif, et c'est
                 // l'un des siens : le premier (iOS #636).
-                if (grp.activeTab == null) grp.copy(activeTabId = grp.tabs.firstOrNull()?.id) else grp
+                if (grp.activeTab?.canBeActive == true) grp else grp.copy(activeTabId = grp.firstTabForTheBible)
             }
             val courant = currentGroupId?.takeIf { id -> g.any { it.id == id } } ?: g.first().id
             return ReadingTabs(g, courant)

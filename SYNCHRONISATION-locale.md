@@ -1429,3 +1429,264 @@ retouche du cuir ou de l'or chez iOS (`BookShader.swift`) se recopie dans
 
 Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
 phrases viennent du catalogue d’iOS). Le Mac a la sienne depuis #1228.
+
+## 31 décembre 2026 — Android : les titres récurrents des fiches dans la langue de l'app (#1255) *(local)*
+
+La liste d'`EntryHeading.swift` est reprise dans `EntryHeadings.kt` : dix-huit
+titres, et « Le **Shém** » dont seul l'article change. Fiches seulement, ni les
+ḥuqqot ni la feuille de prononciation. **Un titre ajouté chez iOS s'ajoute
+aussi dans `EntryHeadings.kt`** : rien ne le signale.
+
+Android décide par l'écran appelant et non par `titresPleins`, que la fiche d'un
+terme emploie ici aussi.
+
+### Pourquoi cette entrée est locale
+
+Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
+traductions viennent du catalogue d'iOS). Le site a sa case sur #1255.
+
+## 31 décembre 2026 — Android : un terme touché dans une fiche ouvre la sienne (#1258) *(local)*
+
+`LinkedEntries` enveloppe chaque fiche présentée et empile la suivante
+par-dessus, comme `ontEmpilerLesFiches` chez iOS. `BlocDeFiche` lit
+`LocalEntryLinks` : absent (ḥuqqot, prononciation), rien n'est touchable ; un
+mot sans fiche garde sa teinte sans lien. **Une fiche présentée à un nouvel
+endroit doit être enveloppée**, sans quoi ses mots redeviennent muets.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS : ni format, ni route, ni texte.
+
+## 31 décembre 2026 — Android : les titres resserrés dans la fiche d'un terme (#1261) *(local)*
+
+`titresPleins` ne sert plus qu'aux ḥuqqot et à la feuille de prononciation, comme
+chez iOS. La traduction des titres récurrents n'en dépend pas sur Android : elle
+se décide à l'écran appelant.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'une hiérarchie d'iOS : ni format, ni route, ni texte.
+
+## 1er janvier 2027 — Android : les tableaux des ḥuqqot en un seul bloc (#1263) *(local)*
+
+`ProseTable.kt` suit `ProseTable.swift` : un bloc par tableau, la première
+cellule titre la rangée, le libellé à gauche de sa réponse. Sous seize fois le
+corps en largeur, il passe au-dessus. Le fond propre suit `titresPleins`
+(ḥuqqot, prononciation) ; dans une fiche, pas de fond. Les tableaux des
+chapitres ne changent pas.
+
+Au même passage, le corps d'une fiche prend seize points sous son en-tête quand
+rien ne l'en sépare (`LexiconBodyGap`).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'une forme d'iOS : ni format, ni route, ni texte.
+
+## 1er janvier 2027 — Android : Récents garde son tri, groupe par groupe (#1270) *(local)*
+
+Quatre tris avec une coche, comme iOS : « Dernière ouverture » par défaut (aussi
+pour un `recents.json` d'avant), « Date d'ajout », « Ordre du canon »,
+« Manuel » dès qu'une carte est déplacée. `recents.json` gagne `order` et
+`reopenedAt`, sous les noms d'iOS.
+
+Propre à Android : la grille reste accrochée à la clé de sa première carte. Un
+tri choisi, ou une carte passée en tête, la ramène donc en haut, sans quoi les
+nouvelles premières sont hors champ.
+
+La chaîne « Ordre d'ouverture » quitte `Localizable.xcstrings` et
+`interface-strings.json` ensemble, comme iOS l'a demandé.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS ; le fichier reste sur l'appareil, sans
+synchronisation.
+
+## 1er janvier 2027 — Android : la place retenue est celle du milieu de l'écran (#1274, #1277) *(local)*
+
+Comme iOS : on retient le verset que traverse la ligne de lecture (45 % sous la
+barre du haut), avec `depth`, l'endroit du verset où elle tombe, et la page se
+rouvre à l'identique. Une page restée en haut garde le premier verset. Une
+introduction n'a pas de versets : sa place est un rang de bloc compté depuis 1,
+dans le même champ, et ne s'écrit nulle part. `depth` vit dans `lecteur.json` et
+`recents.json`, sans être synchronisé.
+
+À la fusion des positions, une date égale garde désormais la position locale,
+comme iOS : sans cela, chaque synchronisation effaçait `depth`.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS. Aucun format partagé ne change : `verse`
+était déjà synchronisé, `depth` ne l'est pas.
+
+## 1er janvier 2027 — Android : une carte n'avance que si sa page est à l'écran (#1281) *(local)*
+
+« Dernière ouverture » datait tout enregistrement de la place : la position
+relue au lancement faisait passer la carte en lecture devant une carte ouverte
+depuis, et « Mettre en lecture » la faisait avancer sans ouvrir de page. Suivre
+la lecture écrit désormais la place, jamais la date ; `enterActiveTab` date la
+carte quand le chapitre arrive à l'écran, comme iOS.
+
+### Pourquoi cette entrée est locale
+
+Correction d'un comportement, sur des fichiers qui restent sur l'appareil.
+
+## 1er janvier 2027 — Android : la nature « figure » et son filtre (#1279) *(local)*
+
+Comme iOS : `ShemNature.FIGURE` (« figure » dans les fiches), le libellé
+« Figure » sur la fiche et le filtre « Figures » après « Personnes ». Le filtre
+reste caché tant qu'aucune fiche ne porte la nature.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280).
+
+## 1er janvier 2027 — Android : les ḥuqqot ont leur carte dans Récents (#1288) *(local)*
+
+Comme iOS : une carte par ḥuqqah et par groupe, qui retient le bloc en haut de
+la page et y rouvre ; jamais la carte active, donc pas de « Mettre en
+lecture » ; elle ne se duplique pas non plus (#1290). Rangée dans `recents.json` sous le livre `chuqqot`, le bloc dans
+`verse`. La carte montre le début du texte à partir de ce bloc ; le sélecteur
+Corpus / Ḥuqqot (#1286) attend l'avis de Gloire.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les cartes restent sur l'appareil, sans synchronisation.
+
+## 1er janvier 2027 — Android : la carte épinglée en lecture porte son repère (#1294) *(local)*
+
+Le liseré ne regardait que la grille : une carte épinglée et active n'avait
+aucun repère. Sa capsule porte désormais un anneau doré, autour d'elle pour
+rester visible sur son fond clair, et se dit « En lecture ». Sur la capsule, l'icône et l'adresse prennent la couleur
+du nom : l'or n'y était pas lisible (#1297). Le sélecteur
+accroché en haut attend le sélecteur lui-même (#1286).
+
+### Pourquoi cette entrée est locale
+
+Correction d'affichage, sans format ni texte neuf.
+
+## 1er janvier 2027 — Android : Récents choisit entre Corpus et Ḥuqqot (#1286, #1292, #1294) *(local)*
+
+Sous le titre, le groupe de boutons connectés de l'app. Le côté choisi est
+retenu ; fermer tout ou les autres, sélectionner, copier, partager, chercher et
+trier ne touchent que les cartes montrées. Côté Ḥuqqot, « + » ouvre leur liste,
+« Terminé » rend leur onglet, et la dernière ouverte porte le liseré doré. Le
+sélecteur est hors de la grille : le titre se replie dans la barre, lui reste. Les
+épinglés défilent avec les cartes ; la recherche reste en haut.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les textes viennent de son catalogue, rien ne change de
+format.
+
+## 1er janvier 2027 — Android : le nom du livre n'est plus coupé aux grandes tailles (#1304) *(local)*
+
+À partir de 1,3 fois la taille de texte, sous une carte de Récents, le nom a sa
+ligne et « 7 : 17 » passe dessous ; un nom encore trop long rétrécit un peu, un
+titre de ḥuqqah prend deux lignes. Rien ne change en dessous.
+
+### Pourquoi cette entrée est locale
+
+Affichage seulement ; iOS fait la même correction de son côté.
+
+## 1er janvier 2027 — Android : la carte de Récents est la page en petit (#1274) *(local)*
+
+La vraie page est composée derrière Récents, sans être dessinée, et enregistrée
+en image : une par carte, dans le cache, reprise quand la place, les réglages ou
+le thème changent. Introductions et ḥuqqot comprises. La carte qui s'ouvre fait
+grandir cette même image. Un téléphone couché ne photographie pas (#1299).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les images sont un cache de l'appareil.
+
+## 1er janvier 2027 — Android : l'image couvre la page jusqu'à ce qu'elle soit posée (#1274) *(local)*
+
+À l'ouverture d'une carte, on entrevoyait le haut du chapitre avant le saut au
+verset. L'image reste désormais au-dessus de la page, qui se pose sans
+mouvement puis le dit ; le verset ne s'allume qu'ensuite. Passé 1,5 s, l'image
+part de toute façon.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage de la règle d'iOS (#1272), affichage seulement.
+
+## 1er janvier 2027 — Android : glisser d'un groupe à l'autre, 1:1 sous le doigt (#1305) *(local)*
+
+La page suit le doigt, part au lancer, se rattrape en vol ; le groupe courant
+ne change qu'une fois la page posée, et le nom dans la barre suit la même
+position. Les photos des groupes voisins sont prises d'avance. Au premier
+groupe, le geste arrière ouvre toujours Qahal. En hébreu, fermer une carte et
+glisser se retournent. La création d'un groupe par ce geste vient après
+(#1311).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage du geste d'iOS (#1308), affichage seulement.
+
+## 1er janvier 2027 — Android : adresses et photos de cartes en hébreu *(local)*
+
+Dans une interface en hébreu, « 7 : 19 » s'affichait « 19 : 7 » : l'adresse est
+isolée de gauche à droite (U+2066 … U+2069), dans `ReferenceStyle`, donc sur
+tous les écrans. Les photos des cartes composaient le texte français de droite
+à gauche, alors que la page de lecture se lit de gauche à droite.
+
+### Pourquoi cette entrée est locale
+
+Défauts d'affichage propres à Android.
+
+## 1er janvier 2027 — Android : renommer un groupe en balayant sa ligne (#1319) *(local)*
+
+Dans la liste des groupes, balayer vers la droite renomme, vers la gauche
+supprime. iOS range les deux du même côté ; Android, une action par sens.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1320), affichage seulement.
+
+## 1er janvier 2027 — Android : un groupe naît en tirant après le dernier (#1311) *(local)*
+
+Sur la page comme sur la barre des groupes : la carte « Nouveau groupe » se
+découvre, le cran attire à 80 % et lâche sous 77 %, le nom s'écrit avant que
+rien ne soit créé.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1314) : aucune donnée ni texte neuf. Écarts voulus : pas de
+loupe sur la barre d'Android, et la carte reste sous la barre du haut.
+
+## 1er janvier 2027 — Android : revenir à un groupe retrouve son défilement (#1322) *(local)*
+
+La grille de chaque groupe, corpus et ḥuqqot à part, est gardée pour la séance ;
+le retour en haut ne joue que si le tri change ou si une carte passe en tête.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1323), affichage seulement.
+
+## 2 janvier 2027 — Android : la pastille des groupes répond au doigt (#1328) *(local)*
+
+Gonflement dès le contact, lueur dorée, étirement, vibrations à 0,12 s puis au
+menu à 0,5 s ; icônes du menu en or. Animations réduites : la lueur seule.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1329), affichage et gestes seulement. La loupe de verre n'a
+pas d'équivalent sur Android : une pastille teintée en tient lieu.
+
+## 2 janvier 2027 — Android : le cadre doré suit la carte de la lecture en cours (#1334) *(local)*
+
+Au repos, la carte porte elle-même son liseré : il la suit sous l'appui long, le
+balayage et le déplacement. La page ne le dessine que d'une carte à l'autre.
+
+### Pourquoi cette entrée est locale
+
+Même défaut qu'iOS, corrigé à l'affichage.
+
+## 2 janvier 2027 — Android : les passages d'une fiche se lisent et s'ouvrent (#1333) *(local)*
+
+La même ligne que dans la recherche ; toucher un passage referme les fiches et
+ouvre le verset ; un verset ne paraît qu'une fois par niveau.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1335), affichage et navigation seulement.
