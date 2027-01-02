@@ -30,9 +30,12 @@ enum DemoReader {
 
     static func fill(_ store: FileReaderStore, tabs tabsStore: FileReadingTabsStore) {
         let marks: [(chapter: Int, verse: Int, color: HighlightColor, note: String?)] = [
-            (1, 1, .gold, "Relire avec le chapitre suivant."),
-            (1, 3, .sky, nil), (1, 27, .rose, "À partager ce soir."),
-            (2, 7, .olive, nil), (3, 9, .violet, "La question reste ouverte."), (6, 8, .gold, nil),
+            (1, 1, .gold, "Relire avec le chapitre suivant."),  // ne se traduit pas : note inventée du lecteur
+            (1, 3, .sky, nil),
+            (1, 27, .rose, "À partager ce soir."),  // ne se traduit pas : note inventée du lecteur
+            (2, 7, .olive, nil),
+            (3, 9, .violet, "La question reste ouverte."),  // ne se traduit pas : note inventée du lecteur
+            (6, 8, .gold, nil),
         ]
         for mark in marks {
             var highlight = Highlight(
@@ -44,7 +47,7 @@ enum DemoReader {
         var tabs = ReadingTabs.initial()
         let main = tabs.currentGroupId
         for (chapter, verse) in [(3, 9), (2, 7), (1, 1)] { open(chapter, verse, in: &tabs) }
-        tabs.addGroup(named: "Étude du soir")
+        tabs.addGroup(named: "Étude du soir")  // ne se traduit pas : groupe inventé du lecteur
         for (chapter, verse) in [(6, 8), (4, 1)] { open(chapter, verse, in: &tabs) }
         tabs.select(group: main)
         tabsStore.save(tabs)
