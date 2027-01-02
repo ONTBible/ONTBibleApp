@@ -63,19 +63,21 @@ Library, une capture exige son empreinte MD5 — `pommier` la calcule.
 ## L'événement intégré — `evenement.json`
 
 La carte « Mise à jour » que l'App Store montre dans la fiche et dans les
-recherches quand une version apporte du neuf. Décidé par Gloire le
-16 décembre 2026, pour la 1.1.0.
+recherches. Décidé par Gloire le 16 décembre 2026 ; depuis le 2 janvier 2027,
+**chaque version livrée a le sien**, et il dure jusqu'à la suivante.
 
 | | |
 |---|---|
-| quand | seulement sur une version x.y.0 (`when: minor`) ; un correctif est sauté |
+| quand | à chaque version, correctif compris (`when: always`) |
+| durée | 31 jours, le maximum d'Apple ; on arrête le précédent quand le neuf commence |
 | textes | titre 30 caractères, court 50, long 120 — en français, la seule langue de la fiche |
-| lien | `ont://onglet/bible` — l'événement ouvre l'onglet Bible |
+| lien | l'écran dont parle la version — `ont://onglet/recents` pour la 1.1.1 |
 | visuels | `evenement/carte.png`, 1920×1080, et `evenement/detail.png`, 1080×1920 |
 
-**Les visuels montrent la Bible imprimée en 3D**, validés par Gloire le
-31 décembre 2026. Pour les refaire :
-`scripts/render-printed-bible.sh event app/AppStore/evenement`. Sans texte dans
+**Les visuels montrent la nouveauté de la version** : la Bible imprimée en 3D
+pour la 1.1.0 (`scripts/render-printed-bible.sh event app/AppStore/evenement`),
+les cartes de Lectures pour la 1.1.1 (`scripts/event-images.py`, depuis les
+captures brutes). Sans texte dans
 l'image : Apple écrit le titre en bas. S'ils manquaient, la livraison le dirait
 par un avertissement et la version partirait quand même en revue.
 

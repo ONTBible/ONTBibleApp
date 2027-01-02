@@ -84,10 +84,17 @@ public final class Router {
     public struct VerseVise: Hashable, Sendable {
         public let chapitre: String
         public let n: Int
+        /// La place qu'on retrouve, et non un verset qu'on désigne : dans une
+        /// introduction, `n` compte alors les paragraphes.
+        public let isReadingPlace: Bool
+        /// Voir `ReadingPosition.depth`.
+        public let depth: Double?
 
-        public init(chapitre: String, n: Int) {
+        public init(chapitre: String, n: Int, isReadingPlace: Bool = false, depth: Double? = nil) {
             self.chapitre = chapitre
             self.n = n
+            self.isReadingPlace = isReadingPlace
+            self.depth = depth
         }
 
         /// Rend `nil` quand il n'y a pas de verset à viser — ce qui évite au
@@ -527,9 +534,9 @@ public final class Router {
     /// quand on y reviendra, et l'on reste où l'on est. Ce que fait Récents
     /// quand on change de groupe : la lecture reprend l'onglet actif du
     /// nouveau groupe, comme chez Safari (Gloire, 16/12/26).
-    public func prepareReading(book: String, chapter: String, verse: Int?) {
+    public func prepareReading(book: String, chapter: String, verse: Int?, depth: Double? = nil) {
         biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
-        pendingVerse = VerseVise(chapter, verse)
+        pendingVerse = verse.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true, depth: depth) }
         awaitedReading = .chapter(chapter)
     }
 
@@ -562,6 +569,15 @@ public final class Router {
         return chapter
     }
 
+    /// Le chapitre que le lecteur a sous les yeux. `nil` ailleurs que dans la
+    /// Bible : une page peut y attendre sans être montrée.
+    public var chapterOnScreen: String? {
+        switch tab {
+        case .bible, .book, .reprendre: shownChapter
+        default: nil
+        }
+    }
+
     /// L'arrivée suivante en lecture ouvre un **nouvel** onglet dans Récents,
     /// au lieu de faire suivre l'actif. Posé par la recherche seulement ;
     /// consommé par qui tient les onglets.
@@ -570,7 +586,8 @@ public final class Router {
     /// La ḥuqqah à ouvrir, et le bloc où reprendre. Posée par une carte de
     /// Récents, consommée par la page qui s'ouvre.
     public struct ChuqqahDestination: Equatable, Sendable {
-        public let id: String
+        /// `nil` : la liste, pour en choisir une.
+        public let id: String?
         public let block: Int?
     }
     public private(set) var chuqqahDestination: ChuqqahDestination?
@@ -580,10 +597,24 @@ public final class Router {
         tab = .chuqqot
     }
 
+    public func openChuqqotList() {
+        chuqqahDestination = ChuqqahDestination(id: nil, block: nil)
+        tab = .chuqqot
+    }
+
     public func chuqqahOpened() { chuqqahDestination = nil }
 
     /// L'arrivée suivante met le verset visé en lumière.
     public var spotlightRequested = false
+
+    /// L'arrivée suivante se fait sous une carte qui grandit.
+    @ObservationIgnored public var coveredArrival: CoveredArrival?
+
+    /// La page qui arrive le prend pour elle : une seule y répond.
+    public func takeCoveredArrival() -> CoveredArrival? {
+        defer { coveredArrival = nil }
+        return coveredArrival
+    }
 
     /// **Ouvrir un verset qu'on a visé** — résultat de recherche, « Reprendre »,
     /// grille des versets, carte de Récents : le verset est mis en lumière à l'arrivée (Gloire,
@@ -591,6 +622,14 @@ public final class Router {
     public func openWithSpotlight(book: String, chapter: String, verse: Int?) {
         spotlightRequested = verse != nil
         open(book: book, chapter: chapter, verse: verse)
+    }
+
+    /// **Retrouver la place où l'on lisait** — « Reprendre », carte de
+    /// Récents. Le verset s'y allume ; une introduction n'en a pas, elle se
+    /// rouvre à son paragraphe (#1274).
+    public func resume(book: String, chapter: String, place: Int?, depth: Double? = nil) {
+        openWithSpotlight(book: book, chapter: chapter, verse: place)
+        pendingVerse = place.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true, depth: depth) }
     }
 
     /// **Ouvrir un résultat de recherche** : toujours un nouvel onglet dans
@@ -746,6 +785,13 @@ public final class Router {
     /// Le lien interne d'une unité — ne vaut que sur cet appareil.
     public static func link(book: String, chapter: String) -> URL? {
         URL(string: "\(scheme)://read/\(book)/\(chapter)")
+    }
+
+    /// Le renvoi vers un passage : il s'empile sur la lecture en cours, et
+    /// referme la fiche d'où il part.
+    public static func crossReference(book: String, chapter: String, verse: Int?) -> URL? {
+        let query = verse.map { "?v=\($0)" } ?? ""
+        return URL(string: "\(scheme)://renvoi/\(book)/\(chapter)\(query)")
     }
 
     /// Le lien public d'un passage, à coller dans une conversation.

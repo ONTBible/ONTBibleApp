@@ -56,6 +56,7 @@ EXEMPT_FILES = {
     "ontdata/": "messages d'exception et de journal, jamais affichés tels quels",
     "ontfeatures/src/main/kotlin/com/labibleont/ont/features/printedbible/BookSurface.kt": "messages de journal d'OpenGL, jamais affichés",
     "ontfeatures/src/main/kotlin/com/labibleont/ont/features/printedbible/MountainMark.kt": "tracé de la marque, pas du texte",
+    "ontfeatures/src/main/kotlin/com/labibleont/ont/features/lexicon/EntryHeadings.kt": "titres du vault, pour les reconnaître ; affichés par strings.xml",
     "app/src/main/kotlin/com/labibleont/ont/observabilite/": "Sentry : des clés, pas du texte",
     "app/src/main/kotlin/com/labibleont/ont/compte/FluxDeConnexion.kt": "portées OAuth (`openid email`)",
     "ontkit/src/main/kotlin/com/labibleont/ont/kit/ports/Reporter.kt": "journal d'erreurs expurgé",

@@ -10,9 +10,16 @@ public final class RecentsModel {
     public private(set) var tabs: ReadingTabs
     @ObservationIgnored private let store: any ReadingTabsRepository
 
+    /// La place de chaque livre dans le corpus, pour garder l'ordre du canon.
+    @ObservationIgnored public var bookRank: [String: Int] = [:] {
+        didSet { if bookRank != oldValue { change { _ in } } }
+    }
+
     public init(store: any ReadingTabsRepository) {
         self.store = store
-        self.tabs = store.tabs
+        var tabs = store.tabs
+        tabs.keepSorted(bookRank: [:])
+        self.tabs = tabs
     }
 
     public var current: ReadingTabGroup { tabs.current }
@@ -20,6 +27,7 @@ public final class RecentsModel {
     private func change(_ mutation: (inout ReadingTabs) -> Void) {
         var next = tabs
         mutation(&next)
+        next.keepSorted(bookRank: bookRank)
         guard next != tabs else { return }
         tabs = next
         store.save(next)
@@ -35,12 +43,12 @@ public final class RecentsModel {
 
     public func reopen(_ removal: ReadingTabsRemoval) { change { $0.reopen(removal) } }
 
-    public func open(bookId: String, chapterId: String, verse: Int?) {
-        change { $0.open(bookId: bookId, chapterId: chapterId, verse: verse) }
+    public func open(bookId: String, chapterId: String, verse: Int?, depth: Double? = nil) {
+        change { $0.open(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth) }
     }
 
-    public func follow(bookId: String, chapterId: String, verse: Int?) {
-        change { $0.follow(bookId: bookId, chapterId: chapterId, verse: verse) }
+    public func follow(bookId: String, chapterId: String, verse: Int?, depth: Double? = nil) {
+        change { $0.follow(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth) }
     }
 
     public func follow(chuqqah id: String, block: Int?) {
@@ -48,10 +56,9 @@ public final class RecentsModel {
     }
 
     public func activate(_ tabId: UUID) { change { $0.activate(tabId) } }
+    public func enterActiveTab() { change { $0.enterActiveTab() } }
     @discardableResult
     public func close(_ tabId: UUID) -> ReadingTabsRemoval? { remove { $0.close(tabId) } }
-    @discardableResult
-    public func closeAll() -> ReadingTabsRemoval? { remove { $0.closeAll() } }
     public func addGroup(named name: String) { change { $0.addGroup(named: name) } }
 
     /// Un groupe neuf qui **reçoit** des onglets — « Déplacer vers › Nouveau
@@ -80,14 +87,16 @@ public final class RecentsModel {
     @discardableResult
     public func close(_ tabIds: Set<UUID>) -> ReadingTabsRemoval? { remove { $0.close(tabIds) } }
     @discardableResult
-    public func closeOthers(than tabId: UUID) -> ReadingTabsRemoval? { remove { $0.closeOthers(than: tabId) } }
+    public func closeOthers(than tabId: UUID, among shown: Set<UUID>) -> ReadingTabsRemoval? {
+        remove { $0.closeOthers(than: tabId, among: shown) }
+    }
     public func setPinned(_ tabId: UUID, _ isPinned: Bool) { change { $0.setPinned(tabId, isPinned) } }
     public func duplicate(_ tabId: UUID) { change { $0.duplicate(tabId) } }
     public func move(_ tabId: UUID, to destination: Int) { change { $0.move(tabId, to: destination) } }
     public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
         change { $0.move(tabIds, toGroup: groupId) }
     }
-    public func arrange(by order: ReadingTabOrder, bookRank: [String: Int]) {
+    public func arrange(by order: ReadingTabOrder) {
         change { $0.arrange(by: order, bookRank: bookRank) }
     }
 }

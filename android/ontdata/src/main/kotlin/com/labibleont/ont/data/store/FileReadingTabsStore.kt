@@ -5,6 +5,7 @@ import com.labibleont.ont.kit.ports.Reporter
 import com.labibleont.ont.kit.ports.SilentReporter
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
+import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReadingTabs
 import com.labibleont.ont.kit.reader.ReadingTabsRepository
 import java.io.File
@@ -68,6 +69,8 @@ public class FileReadingTabsStore(
         val tabs: List<Onglet> = emptyList(),
         val activeTabId: String? = null,
         val createdAt: Long = 0,
+        // Absent d'un fichier d'avant le tri : le groupe prend celui par défaut.
+        val order: String? = null,
     )
 
     @Serializable
@@ -79,11 +82,17 @@ public class FileReadingTabsStore(
         val openedAt: Long = 0,
         // Absent d'un fichier d'avant l'épinglage : rien n'y est épinglé.
         val isPinned: Boolean = false,
+        val reopenedAt: Long? = null,
+        val depth: Double? = null,
     )
 
     private fun ReadingTabs.versFichier() = Fichier(
         groups = groups.map { g ->
-            Groupe(g.id, g.name, g.tabs.map { Onglet(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned) }, g.activeTabId, g.createdAt)
+            Groupe(
+                g.id, g.name,
+                g.tabs.map { Onglet(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned, it.reopenedAt, it.depth) },
+                g.activeTabId, g.createdAt, ORDER_NAMES.getValue(g.order),
+            )
         },
         currentGroupId = currentGroupId,
     )
@@ -91,9 +100,20 @@ public class FileReadingTabsStore(
     private fun Groupe.versDomaine() = ReadingTabGroup(
         id = id,
         name = name,
-        tabs = tabs.map { ReadingTab(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned) },
+        tabs = tabs.map { ReadingTab(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned, it.reopenedAt, it.depth) },
         // Un actif qui ne désigne plus aucun onglet est oublié.
         activeTabId = activeTabId?.takeIf { a -> tabs.any { it.id == a } },
         createdAt = createdAt,
+        order = ORDER_NAMES.entries.firstOrNull { it.value == order }?.key ?: ReadingTabOrder.LAST_OPENED,
     )
+
+    private companion object {
+        /** Les noms d'iOS, écrits dans le fichier : renommer un cas n'y change rien. */
+        val ORDER_NAMES = mapOf(
+            ReadingTabOrder.LAST_OPENED to "lastOpened",
+            ReadingTabOrder.DATE_ADDED to "dateAdded",
+            ReadingTabOrder.CANON to "canon",
+            ReadingTabOrder.MANUAL to "manual",
+        )
+    }
 }

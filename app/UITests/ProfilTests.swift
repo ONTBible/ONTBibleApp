@@ -5,11 +5,9 @@ import XCTest
 final class ProfilTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication.ont()
-        app.launch()
-        Thread.sleep(forTimeInterval: 7)
+        app = try XCUIApplication.ontAccount()
     }
 
     /// Vide un champ, quel que soit ce qu'il portait.
@@ -25,16 +23,10 @@ final class ProfilTests: XCTestCase {
     }
 
     func testLEcranDeProfilSeRemplitEtSeRelit() {
-        app.buttons["Vous"].tap()
-        Thread.sleep(forTimeInterval: 1.5)
-
         // L'en-tête réel n'existe qu'une fois connecté ; on passe donc par
         // l'aperçu de développement, en bas de l'écran. Il ouvre **le même**
         // éditeur — le profil est local, rien n'est simulé.
-        let entree = app.staticTexts["Profil"]
-        app.swipeUp()
-        app.swipeUp()
-        app.swipeUp()
+        let entree = app.accountRow("Profil")
         XCTAssertTrue(entree.waitForExistence(timeout: 5), "l'entrée « Profil » est introuvable")
         entree.tap()
         Thread.sleep(forTimeInterval: 1.5)

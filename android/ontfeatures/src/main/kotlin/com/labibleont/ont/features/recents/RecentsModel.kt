@@ -22,12 +22,21 @@ public class RecentsModel(
     private val maintenant: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
-    public var tabs: ReadingTabs by mutableStateOf(store.tabs)
+    public var tabs: ReadingTabs by mutableStateOf(store.tabs.keepSorted(emptyMap()))
         private set
 
     public val current: ReadingTabGroup get() = tabs.current
 
-    private fun change(suivant: ReadingTabs) {
+    /** La place de chaque livre dans le corpus, pour garder l'ordre du canon. */
+    public var bookRank: Map<String, Int> = emptyMap()
+        set(value) {
+            if (field == value) return
+            field = value
+            change(tabs)
+        }
+
+    private fun change(next: ReadingTabs) {
+        val suivant = next.keepSorted(bookRank)
         if (suivant == tabs) return
         tabs = suivant
         store.save(suivant)
@@ -43,7 +52,7 @@ public class RecentsModel(
     private fun remove(suivant: ReadingTabs) {
         val before = tabs
         change(suivant)
-        ReadingTabsRemoval.between(before, suivant)?.let(_removals::tryEmit)
+        ReadingTabsRemoval.between(before, tabs)?.let(_removals::tryEmit)
     }
 
     public fun reopen(removal: ReadingTabsRemoval): Unit = change(tabs.reopen(removal))
@@ -52,11 +61,15 @@ public class RecentsModel(
         change(tabs.open(bookId, chapterId, verse, maintenant()).first)
     }
 
-    public fun follow(bookId: String, chapterId: String, verse: Int?) {
-        change(tabs.follow(bookId, chapterId, verse, maintenant()))
+    public fun follow(bookId: String, chapterId: String, verse: Int?, depth: Double? = null) {
+        change(tabs.follow(bookId, chapterId, verse, maintenant(), depth))
     }
 
+    public fun followChuqqah(id: String, block: Int?): Unit = change(tabs.followChuqqah(id, block, maintenant()))
+
     public fun activate(tabId: String): Unit = change(tabs.activate(tabId))
+
+    public fun enterActiveTab(): Unit = change(tabs.enterActiveTab(maintenant()))
     public fun close(tabId: String): Unit = remove(tabs.close(tabId))
     public fun closeAll(): Unit = remove(tabs.closeAll())
     public fun addGroup(named: String): Unit = change(tabs.addGroup(named, maintenant()).first)
@@ -66,13 +79,12 @@ public class RecentsModel(
     // ── Récents à la Safari (iOS #636) ─────────────────────────────────
 
     public fun close(ids: Set<String>): Unit = remove(tabs.close(ids))
-    public fun closeOthers(tabId: String): Unit = remove(tabs.closeOthers(tabId))
+    public fun closeOthers(tabId: String, among: Set<String>? = null): Unit = remove(tabs.closeOthers(tabId, among))
     public fun setPinned(tabId: String, pinned: Boolean): Unit = change(tabs.setPinned(tabId, pinned))
     public fun duplicate(tabId: String): Unit = change(tabs.duplicate(tabId, maintenant()).first)
     public fun move(tabId: String, to: Int): Unit = change(tabs.move(tabId, to))
     public fun move(ids: Set<String>, toGroup: String): Unit = change(tabs.move(ids, toGroup))
-    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): Unit =
-        change(tabs.arrange(by, bookRank))
+    public fun arrange(by: ReadingTabOrder): Unit = change(tabs.arrange(by, bookRank))
     public fun rename(groupId: String, to: String): Unit = change(tabs.rename(groupId, to))
     public fun moveGroups(fromIndices: Set<Int>, toIndex: Int): Unit = change(tabs.moveGroups(fromIndices, toIndex))
 

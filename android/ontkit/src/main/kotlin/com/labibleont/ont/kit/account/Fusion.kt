@@ -77,7 +77,9 @@ public object Fusion {
     ): ReadingPosition? = when {
         locale == null -> distante
         distante == null -> locale
-        distante.date >= locale.date -> distante
+        // À date égale, la locale : c'est la même place, et elle seule porte la
+        // profondeur, que le serveur ne connaît pas (iOS compare aussi avec `>`).
+        distante.date > locale.date -> distante
         else -> locale
     }
 }

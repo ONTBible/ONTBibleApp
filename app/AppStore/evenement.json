@@ -1,16 +1,16 @@
 {
   "reference_name": "Mise à jour {version}",
   "badge": "MAJOR_UPDATE",
-  "when": "minor",
-  "deep_link": "ont://onglet/bible",
+  "when": "always",
+  "deep_link": "ont://onglet/recents",
   "primary_locale": "fr-FR",
-  "starts_in_days": 3,
-  "duration_days": 14,
+  "starts_in_days": 1,
+  "duration_days": 31,
   "locales": {
     "fr-FR": {
-      "name": "Lire en paragraphes",
-      "short_description": "Paragraphes, onglets et noms courts",
-      "long_description": "La lecture suit les paragraphes du texte, les onglets se rangent en groupes, et chaque livre porte un nom court.",
+      "name": "Vos lectures restent ouvertes",
+      "short_description": "Cartes, groupes et boutons plus vivants",
+      "long_description": "Vos pages restent ouvertes en cartes, rangées en groupes. Chaque groupe se rouvre là où vous l'aviez laissé.",
       "card": "evenement/carte.png",
       "details": "evenement/detail.png"
     }

@@ -199,6 +199,7 @@ public class FileReaderStore(
                 chapterTitle = it.chapterTitle,
                 verse = it.verse,
                 date = Instant.ofEpochMilli(it.date),
+                depth = it.depth,
             )
         }
 
@@ -206,7 +207,8 @@ public class FileReaderStore(
         // Ce fichier est touché à chaque défilement : ne réécrire que si la
         // position a réellement bougé.
         if (etat.position?.chapterId == position.chapterId &&
-            etat.position?.verse == position.verse
+            etat.position?.verse == position.verse &&
+            etat.position?.depth == position.depth
         ) {
             return
         }
@@ -216,6 +218,7 @@ public class FileReaderStore(
             chapterTitle = position.chapterTitle,
             verse = position.verse,
             date = position.date.toEpochMilli(),
+            depth = position.depth,
         )
         ecrire()
     }
@@ -320,6 +323,7 @@ private data class PositionFichier(
     val chapterTitle: String,
     val verse: Int,
     val date: Long,
+    val depth: Double? = null,
 )
 
 @Serializable

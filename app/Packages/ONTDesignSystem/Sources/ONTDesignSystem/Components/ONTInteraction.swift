@@ -29,24 +29,43 @@ public struct ONTPresse: ButtonStyle {
     /// bouge moins (0,985) — à sa taille, 3 % seraient une embardée.
     var echelle: CGFloat = 0.97
 
-    public init(echelle: CGFloat = 0.97) { self.echelle = echelle }
+    /// La surface pleine que la lueur ne doit pas déborder. Sans elle, la
+    /// lueur épouse le dessin du libellé.
+    var surface: AnyShape?
+
+    public init(echelle: CGFloat = 0.97, surface: AnyShape? = nil) {
+        self.echelle = echelle
+        self.surface = surface
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? echelle : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(ONTMouvement.ressortVif, value: configuration.isPressed)
-            // Le trackpad marque l'enfoncement — le doigt sent ce que l'œil
-            // voit céder.
-            .onChange(of: configuration.isPressed) { _, presse in
-                if presse { ONTHaptique.tic() }
-            }
+        #if os(iOS)
+            // Le doigt cache ce qu'il presse : il faut céder deux fois plus que
+            // sous un curseur pour que cela se voie autour de lui.
+            ONTFluidPress(
+                label: configuration.label, isPressed: configuration.isPressed, pressedScale: 1 - (1 - echelle) * 2,
+                surface: surface)
+        #else
+            configuration.label
+                .scaleEffect(configuration.isPressed ? echelle : 1)
+                .opacity(configuration.isPressed ? 0.82 : 1)
+                .animation(ONTMouvement.ressortVif, value: configuration.isPressed)
+                // Le trackpad marque l'enfoncement — le doigt sent ce que l'œil
+                // voit céder.
+                .onChange(of: configuration.isPressed) { _, presse in
+                    if presse { ONTHaptique.tic() }
+                }
+        #endif
     }
 }
 
 extension ButtonStyle where Self == ONTPresse {
     /// Le raccourci du cas courant : `Button { … }.buttonStyle(.ontPresse)`.
     public static var ontPresse: ONTPresse { ONTPresse() }
+
+    /// Pour une carte ou une pastille pleine, dont le libellé est lourd ou porte
+    /// un `matchedGeometryEffect` : rien n'y est dessiné deux fois.
+    public static func ontPresse(dans surface: some Shape) -> ONTPresse { ONTPresse(surface: AnyShape(surface)) }
 
     /// Pour une ligne large, qui s'enfonce à peine.
     public static var ontLigne: ONTPresse { ONTPresse(echelle: 0.985) }

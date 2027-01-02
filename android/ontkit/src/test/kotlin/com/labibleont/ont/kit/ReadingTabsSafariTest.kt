@@ -135,13 +135,13 @@ class ReadingTabsSafariTest {
     }
 
     @Test
-    fun `trier par ouverture, le plus recent d abord`() {
+    fun `trier par date d ajout, le plus recent d abord`() {
         val g = ReadingTabGroup(
             id = "m", name = "",
             tabs = listOf(tab("a", ouvert = 1), tab("b", ouvert = 3), tab("c", ouvert = 2)),
             activeTabId = "a", createdAt = t0,
         )
-        val r = ReadingTabs.repaired(listOf(g), "m", t0).arrange(ReadingTabOrder.RECENTLY_OPENED)
+        val r = ReadingTabs.repaired(listOf(g), "m", t0).arrange(ReadingTabOrder.DATE_ADDED)
         assertEquals(listOf("b", "c", "a"), r.current.tabs.map { it.id })
     }
 
