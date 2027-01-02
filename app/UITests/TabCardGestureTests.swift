@@ -40,4 +40,27 @@ final class TabCardGestureTests: XCTestCase {
         sleep(2)
         XCTAssertEqual(cards.count, before - 1, "le balayage n'a pas fermé la carte")
     }
+
+    /// Le liseré de la lecture en cours suit sa carte : appui bref, menu,
+    /// balayage retenu (#1334). Cela ne se lit qu'au film.
+    func testTheOutlineFollowsItsCard() throws {
+        let app = try openRecents()
+        let card = app.buttons.matching(identifier: "tab-card")
+            .matching(NSPredicate(format: "value == %@", "En lecture")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "aucune carte en lecture")
+        let finger = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        finger.press(forDuration: 1.2)
+        let pin = app.buttons["Épingler"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5), "le menu ne s'ouvre pas")
+        sleep(1)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.08)).tap()
+        XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
+        sleep(2)
+        let left = card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+        finger.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(2)
+        XCTAssertTrue(card.exists, "retenue, la carte s'est fermée")
+        card.tap()
+        sleep(3)
+    }
 }

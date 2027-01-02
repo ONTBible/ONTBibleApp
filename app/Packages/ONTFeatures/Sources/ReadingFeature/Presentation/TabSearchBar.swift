@@ -41,7 +41,7 @@ struct TabSearchBar: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.ontPresse)
                     .accessibilityLabel(Text("Effacer"))
                 }
             }
@@ -59,7 +59,7 @@ struct TabSearchBar: View {
                     .frame(width: GroupSwitcherMetrics.buttonDiameter, height: GroupSwitcherMetrics.buttonDiameter)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             .modifier(GlassShape(shape: Circle(), isInteractive: true))
             .accessibilityLabel(Text("Annuler"))
             .accessibilityIdentifier("tab-search-close")

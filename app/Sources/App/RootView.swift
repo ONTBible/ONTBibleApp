@@ -520,7 +520,7 @@ private struct AccountButton: View {
                 .frame(width: diameter, height: diameter)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(FloatingGlass())
         .accessibilityLabel(Text("Compte"))
     }
@@ -626,7 +626,7 @@ private struct LigneDuCompte: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
     }
 }
 

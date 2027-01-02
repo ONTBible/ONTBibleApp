@@ -17,6 +17,7 @@
         let label: Label
         let isPressed: Bool
         let pressedScale: CGFloat
+        let surface: AnyShape?
 
         @Environment(\.accessibilityReduceMotion) private var reducesMotion
         @Environment(\.isEnabled) private var isEnabled
@@ -35,18 +36,33 @@
                 // Deux fois : derrière, pour un texte nu ; dessus, pour une
                 // surface pleine, qui la cacherait.
                 .background { glow }
-                .overlay { glow.mask { label } }
+                .overlay { glowOnSurface }
                 .scaleEffect(isSunk && !reducesMotion ? pressedScale : 1)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                 .gesture(ONTTouchDown(in: .view, yieldsToScrolling: true, fingerMoved))
                 .onChange(of: isPressed) { _, pressed in
                     if pressed {
+                        // Le système peut l'annoncer après le départ du doigt,
+                        // et n'en dit alors jamais la fin : une carte reposée
+                        // restait enfoncée (relevé par Pinkha, 1/01/27).
+                        guard isFingerDown else { return }
                         sink()
                         isLit = true
                     } else if !isFingerDown {
                         rise()
                     }
                 }
+        }
+
+        /// Le libellé ne se dessine une seconde fois que le temps de la lueur :
+        /// une liste n'a pas à porter deux exemplaires de chaque ligne.
+        @ViewBuilder
+        private var glowOnSurface: some View {
+            if let surface {
+                glow.clipShape(surface)
+            } else if isLit {
+                glow.mask { label }.transition(.opacity.animation(.easeOut(duration: 0.3)))
+            }
         }
 
         private var glow: some View {

@@ -181,7 +181,7 @@ public struct ONTSegments<Valeur: Hashable>: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
         .listRowBackground(ONTColors.surface(theme.mode))
     }
@@ -273,7 +273,7 @@ public struct ONTSegments<Valeur: Hashable>: View {
                         }
                         .contentShape(.capsule)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.ontPresse(dans: .capsule))
                 .accessibilityAddTraits(choisi ? [.isButton, .isSelected] : .isButton)
                 .buttonStyle(.ontPresse)
 

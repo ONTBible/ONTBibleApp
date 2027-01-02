@@ -171,6 +171,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// revient (369 → 211 → 225 px en 0,43 s, vidéo de 18 h 40), alors que les
     /// noms se rétractent d'un trait.
     @State private var glassLift: CGFloat = 1
+    /// Le doigt la tire : elle prend alors la largeur minimale de Safari.
+    @State private var isLensPulled = false
     /// Le doigt, depuis le milieu de la barre et dans le sens de la lecture.
     @State private var touchPoint: CGFloat = 0
     /// **La pastille s'étire comme une goutte** vers où va le doigt, de −1 à
@@ -314,7 +316,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             isCentered = isSelecting
         }
         relax()
-        withAnimation(glassRebound) { glassLift = 1 }
+        withAnimation(glassRebound) {
+            glassLift = 1
+            isLensPulled = false
+        }
     }
 
     /// Le verre qui se dégonfle : 0,24 s jusqu'au creux, sous sa taille de
@@ -334,6 +339,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.13, bounce: 0)) { isLensShown = true }
         withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.45)) {
             glassLift = GroupSwitcherMetrics.contactLift
+            isLensPulled = false
         }
     }
 
@@ -641,12 +647,13 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private func glassSize(selectedWidth: CGFloat) -> CGSize {
         let restWidth = selectedWidth + spacing.xl
-        let minimum = pager.isAttracted ? 0 : Self.minimumLensWidth
-        let lensWidth = max(restWidth * Self.lift, minimum)
-        let inflation = (glassLift - 1) / (Self.lift - 1)
+        // **Seulement tirée.** Appliquée dès le contact, cette largeur
+        // faisait tripler la pastille d'un nom court, puis la réduisait à un
+        // trait au creux d'un toucher bref (relevé par Pinkha, 1/01/27).
+        let narrowest = isLensPulled && !pager.isAttracted ? Self.minimumLensWidth / Self.lift : 0
         // Étirée, elle s'affine : la goutte garde son volume.
         return CGSize(
-            width: (restWidth + (lensWidth - restWidth) * inflation) * (1 + 0.12 * abs(stretch)),
+            width: max(restWidth, narrowest) * glassLift * (1 + 0.12 * abs(stretch)),
             height: (height - 7) * glassLift * (1 - 0.1 * abs(stretch)))
     }
 
@@ -730,7 +737,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     // que le système laisse à ses appuis longs.
                     guard abs(value.translation.width) > (isHoldConfirmed ? 10 : 4) else { return }
                     dragStart = rowCenter(at: pager.position)
-                    withAnimation(spring) { glassLift = Self.lift }
+                    withAnimation(spring) {
+                        glassLift = Self.lift
+                        isLensPulled = true
+                    }
                     canPullPastTheLast = !isSelecting && pager.heading == recents.tabs.groups.count - 1
                     open()
                 }
@@ -792,7 +802,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     // largeur dépend aussi du nom sous la lentille, et c'est la
                     // dernière transaction qui anime un attribut — avant, le
                     // ressort sans rebond du défilement écrasait celui-ci.
-                    withAnimation(glassRebound) { glassLift = 1 }
+                    withAnimation(glassRebound) {
+                        glassLift = 1
+                        isLensPulled = false
+                    }
                 }
                 relax()
                 close()
@@ -856,7 +869,7 @@ struct RoundGlassButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(GlassShape(shape: Circle(), isInteractive: true))
         .accessibilityLabel(label)
     }

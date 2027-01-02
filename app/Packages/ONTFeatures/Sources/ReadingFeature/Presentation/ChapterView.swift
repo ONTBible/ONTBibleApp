@@ -1543,8 +1543,9 @@ private struct VerseActionBar: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.circle)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.ontPresse)
                 .accessibilityLabel("Désélectionner")
+                .accessibilityIdentifier("deselect-verses")
             }
         }
     }
@@ -1584,7 +1585,7 @@ private struct VerseActionBar: View {
                         .frame(maxWidth: .infinity)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.ontPresse)
                 .accessibilityLabel(color.label)
             }
 
@@ -1604,10 +1605,11 @@ private struct VerseActionBar: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             .accessibilityLabel("Retirer le surlignage")
             .opacity(model.hasHighlight(selection, in: chapter) ? 1 : 0)
             .disabled(!model.hasHighlight(selection, in: chapter))
+            .opacity(model.hasHighlight(selection, in: chapter) ? 1 : 0.4)
         }
     }
 
@@ -1782,7 +1784,7 @@ private struct ActionTile: View {
         Button(action: action) {
             ActionTileLabel(title: title, icon: icon, theme: theme)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
     }
 }
 
@@ -3168,7 +3170,7 @@ public struct ThemeRow: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
     }
 
     @ViewBuilder
@@ -3217,7 +3219,7 @@ private struct HebrewFontRow: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -3251,7 +3253,7 @@ private struct FontRow: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
 }

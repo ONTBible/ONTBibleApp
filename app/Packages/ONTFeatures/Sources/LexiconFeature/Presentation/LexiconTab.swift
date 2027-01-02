@@ -174,6 +174,7 @@ public struct LexiconTab: View {
             .ontFeuille(objet: $selected) { selection in
                 TermSheet(lemma: selection.id)
                     .ontEmpilerLesFiches(shemot: model.depotDesNoms)
+                    .closesOnCrossReference { selected = nil }
             }
             // La feuille des Shemot existe déjà, et c'est elle qu'il faut :
             // une fiche de nom propre a quatre à six mouvements là où une
@@ -181,10 +182,12 @@ public struct LexiconTab: View {
             .ontFeuille(objet: $nomChoisi) { choix in
                 ShemSheet(lemma: choix.id, shemot: model.depotDesNoms)
                     .ontEmpilerLesFiches(shemot: model.depotDesNoms)
+                    .closesOnCrossReference { nomChoisi = nil }
             }
             .ontFeuille(objet: $sourceWordChosen) { choice in
                 SourceWordSheet(key: choice.id)
                     .ontEmpilerLesFiches(shemot: model.depotDesNoms)
+                    .closesOnCrossReference { sourceWordChosen = nil }
             }
             .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation"), paliers: .pleine) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
