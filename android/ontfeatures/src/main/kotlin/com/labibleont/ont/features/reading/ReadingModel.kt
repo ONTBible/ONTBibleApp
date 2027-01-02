@@ -309,7 +309,7 @@ public class ReadingModel(
      * Le dépôt n'écrit que si la position a réellement bougé — ce fichier est
      * touché à chaque défilement.
      */
-    public fun retenir(verset: Int) {
+    public fun retenir(verset: Int, depth: Double? = null) {
         // **Pendant un chargement, la page à l'écran est l'ancienne** : sa
         // position ne doit s'écrire nulle part. Sans cette garde, revenir à la
         // Bible après un changement de groupe recopiait l'ancienne page dans
@@ -321,6 +321,7 @@ public class ReadingModel(
             chapterId = unite.id,
             chapterTitle = unite.title,
             verse = verset,
+            depth = depth,
         )
         positionRepository.remember(position)
         noterLaLecture(position)

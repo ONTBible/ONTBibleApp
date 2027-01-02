@@ -61,7 +61,7 @@ public struct MesSurlignages: View {
                         } label: {
                             LigneDeSurlignage(situe: situe)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.ontLigne)
                     }
                 } header: {
                     EnTeteDeLivre(livre: livre.livre)
@@ -236,7 +236,7 @@ private struct Pastille: View {
             )
             .foregroundStyle(actif ? theme.accent : theme.ink)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .accessibilityAddTraits(actif ? [.isButton, .isSelected] : .isButton)
     }
 }

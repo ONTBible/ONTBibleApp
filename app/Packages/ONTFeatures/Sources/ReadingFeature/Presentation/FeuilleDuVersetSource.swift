@@ -472,7 +472,7 @@ public struct FeuilleDuVersetSource: View {
                 Label(titre, systemImage: symbole).labelStyle(.titleAndIcon)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .foregroundStyle(actif ? theme.accent : Color.secondary)
         .disabled(!actif)
         .accessibilityHidden(!actif)
@@ -894,7 +894,7 @@ private struct CarteDuMot: View {
                 .padding(spacing.xs)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             .accessibilityLabel(agrandie ? "Réduire la fiche" : "Agrandir la fiche")
         }
     }

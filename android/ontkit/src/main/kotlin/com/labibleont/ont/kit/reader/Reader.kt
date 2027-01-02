@@ -133,6 +133,11 @@ public data class ReadingPosition(
     public val chapterTitle: String,
     public val verse: Int,
     public val date: Instant = Instant.now(),
+    /**
+     * Où la ligne de lecture tombe dans ce verset : 0 à son début, 1 à sa fin.
+     * Nul : on ne sait que le verset. Reste sur l'appareil (iOS #1277).
+     */
+    public val depth: Double? = null,
 )
 
 /**

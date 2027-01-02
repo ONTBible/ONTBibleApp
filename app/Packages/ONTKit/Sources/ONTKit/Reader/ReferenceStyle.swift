@@ -16,4 +16,16 @@ public enum ReferenceStyle {
     public static func chapterVerse(_ unit: String, _ verse: String) -> String {
         unit + chapterVerseSeparator + verse
     }
+
+    /// L'adresse à l'intérieur d'un livre déjà nommé — « 4 : 25 », « 4 », ou
+    /// l'introduction, dont l'identifiant (« 0-intro ») ne se montre pas.
+    public static func withinBook(
+        _ bookId: String, chapterId: String, verse: Int?, introduction: String
+    ) -> String {
+        let prefix = bookId + "-"
+        let unit = chapterId.hasPrefix(prefix) ? String(chapterId.dropFirst(prefix.count)) : chapterId
+        let name = unit == "0-intro" ? introduction : unit
+        guard let verse else { return name }
+        return chapterVerse(name, "\(verse)")
+    }
 }

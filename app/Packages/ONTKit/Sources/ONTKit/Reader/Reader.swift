@@ -97,6 +97,9 @@ public struct ReadingPosition: Codable, Hashable, Sendable {
     public var chapterId: String
     public var chapterTitle: String
     public var verse: Int
+    /// Où le milieu de l'écran tombe dans ce verset : 0 à son début, 1 à sa
+    /// fin. `nil` : on ne sait que le verset.
+    public var depth: Double?
     public var date: Date
 
     public init(
@@ -104,12 +107,14 @@ public struct ReadingPosition: Codable, Hashable, Sendable {
         chapterId: String,
         chapterTitle: String,
         verse: Int,
+        depth: Double? = nil,
         date: Date = Date()
     ) {
         self.bookId = bookId
         self.chapterId = chapterId
         self.chapterTitle = chapterTitle
         self.verse = verse
+        self.depth = depth
         self.date = date
     }
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
@@ -162,7 +163,7 @@ public fun ChapterScreen(
      * Appelé pour la reprise, jamais pendant le geste : on retient où le
      * lecteur *s'est posé*, pas tout ce qu'il a survolé en chemin.
      */
-    onPositionLue: (Int) -> Unit = {},
+    onPositionLue: (Int, Double?) -> Unit = { _, _ -> },
     /**
      * Le verset qu'on vient **rejoindre**, quand on arrive d'ailleurs.
      *
@@ -178,6 +179,11 @@ public fun ChapterScreen(
      * l'écran : `pendingVerse` plutôt que `pendingSelection`.
      */
     versetVise: Int? = null,
+    /**
+     * Où la ligne de lecture tombait dans [versetVise], quand on reprend une
+     * place de cet appareil : la page se rouvre alors comme on l'a laissée.
+     */
+    depthToRestore: Double? = null,
     /**
      * Vrai quand l'arrivée est **visée** — un résultat de recherche, « Reprendre »,
      * un verset choisi dans le sélecteur : [versetVise] reçoit alors le focus
@@ -199,6 +205,10 @@ public fun ChapterScreen(
      */
     etatListe: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
+    /** Vrai tant qu'une image couvre la page : on s'y pose sans mouvement, et le verset ne s'allume qu'ensuite. */
+    covered: () -> Boolean = { false },
+    /** La page est à la place visée. */
+    onSettled: () -> Unit = {},
 ) {
     // L'introduction d'un livre est hors corpus : gloses et hébreu y restent
     // visibles, quels que soient les réglages (iOS #751).
@@ -212,6 +222,9 @@ public fun ChapterScreen(
         // corpus, et prend la fonte de l'interface (iOS #796).
         hebrewFace = if (chapitre.n == 0) preferences.interfaceHebrewFont else preferences.corpusHebrewFont,
     )
+    // Une introduction n'a pas de versets : ses repères sont ses blocs, comptés
+    // depuis 1, rangés dans le même champ que le verset (iOS #1274).
+    val isIntroduction = chapitre.n == 0
     val blocs = if (preferences.continuous) {
         chapitre.blocks.continuousReadingBlocks()
     } else {
@@ -227,6 +240,7 @@ public fun ChapterScreen(
     // détail du procédé et ce qu'il répare sont dans `SuiviDeLecture`.
     val suivi = remember(chapitre.id) { SuiviDeLecture() }
     var fenetre by remember { mutableStateOf(0f to 0f) }
+    var readingLine by remember { mutableStateOf(0f) }
 
     LaunchedEffect(etatListe, chapitre.id) {
         snapshotFlow { etatListe.isScrollInProgress }.collect { enCours ->
@@ -234,7 +248,10 @@ public fun ChapterScreen(
                 suivi.defile()
                 return@collect
             }
-            suivi.aRetenir(fenetre.first, fenetre.second)?.let(onPositionLue)
+            val atTop = etatListe.firstVisibleItemIndex == 0 && etatListe.firstVisibleItemScrollOffset <= 1
+            val firstPlace = if (chapitre.n == 0) 1 else chapitre.verses.firstOrNull()?.n ?: 1
+            suivi.aRetenir(fenetre.first, fenetre.second, readingLine, atTop, firstPlace)
+                ?.let { onPositionLue(it.verse, it.depth) }
         }
     }
 
@@ -264,7 +281,7 @@ public fun ChapterScreen(
     var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
     val allumage = remember { Animatable(0f) }
 
-    suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS) {
+    suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS, depth: Double? = null) {
         // Un lien, le widget ou la notification visent souvent plus bas que
         // l'écran : la liste n'a pas encore composé ce bloc, et le verset n'a
         // pas de bornes.
@@ -278,7 +295,11 @@ public fun ChapterScreen(
         while (suivi.borne(n) == null && frames++ < FRAMES_TO_WAIT_FOR_A_VERSE) withFrameNanos {}
         val borne = suivi.borne(n) ?: return
         val (haut, bas) = fenetre
-        val ecart = borne.start - (haut + ancre * (bas - haut))
+        val ecart = if (depth != null) {
+            scrollToRestore(borne.start, borne.endInclusive - borne.start, haut, readingLine, depth)
+        } else {
+            borne.start - (haut + ancre * (bas - haut))
+        }
         if (anime) etatListe.animateScrollBy(ecart) else etatListe.scrollBy(ecart)
     }
 
@@ -286,15 +307,37 @@ public fun ChapterScreen(
     // donc le bloc qui porte le verset, et le `+ 1` saute l'en-tête, qui est
     // l'élément 0. Un verset introuvable ne fait rien — et c'est la bonne
     // réponse : défiler vers le vide serait pire que de rester en tête.
-    LaunchedEffect(chapitre.id, versetVise, blocs, focusVise) {
-        val n = versetVise ?: return@LaunchedEffect
+    LaunchedEffect(chapitre.id, versetVise, blocs, focusVise, depthToRestore) {
+        val n = versetVise ?: return@LaunchedEffect onSettled()
+        if (isIntroduction) {
+            // L'en-tête est l'élément 0 : le bloc n est l'élément n. Le premier
+            // reste en haut de page, sous le titre, sauf si l'on y était descendu.
+            if (n in 1..blocs.size && (n > 1 || depthToRestore != null)) {
+                etatListe.scrollToItem(n)
+                // Deux images : le bloc se pose, puis dit ses bornes.
+                withFrameNanos {}
+                withFrameNanos {}
+                val bounds = suivi.borne(n) ?: return@LaunchedEffect onSettled()
+                etatListe.scrollBy(
+                    scrollToRestore(bounds.start, bounds.endInclusive - bounds.start, fenetre.first, readingLine, depthToRestore),
+                )
+            }
+            return@LaunchedEffect onSettled()
+        }
         val rang = blocs.indexOfFirst { bloc ->
             bloc is Block.Verses && bloc.verses.any { it.n == n }
         }
-        if (rang < 0) return@LaunchedEffect
+        if (rang < 0) return@LaunchedEffect onSettled()
         if (!focusVise) {
-            etatListe.animateScrollToItem(rang + 1)
-            return@LaunchedEffect
+            if (depthToRestore == null) {
+                etatListe.animateScrollToItem(rang + 1)
+            } else {
+                etatListe.scrollToItem(rang + 1)
+                withFrameNanos {}
+                withFrameNanos {}
+                amener(n, anime = false, depth = depthToRestore)
+            }
+            return@LaunchedEffect onSettled()
         }
         focus = null
         allumage.snapTo(0f)
@@ -302,17 +345,23 @@ public fun ChapterScreen(
         // Deux images : le bloc se pose, puis ses versets disent leurs bornes.
         withFrameNanos {}
         withFrameNanos {}
-        amener(n, anime = !mouvementReduit)
+        val hidden = covered()
+        amener(n, anime = !mouvementReduit && !hidden, depth = depthToRestore)
+        onSettled()
+        // Sous l'image, l'allumage se jouerait sans être vu.
+        if (hidden) snapshotFlow { covered() }.first { !it }
         focus = n
         // La pause rythme l'allumage ; sans mouvement, il n'y a rien à rythmer.
         if (!mouvementReduit) delay(150)
         if (mouvementReduit) allumage.snapTo(1f) else allumage.animateTo(1f, tween(350))
         delay(300)
-        amener(n, anime = false)
+        amener(n, anime = false, depth = depthToRestore)
     }
     // Il s'éteint au premier défilement du doigt — un glissement, pas les
     // défilements que l'app pose elle-même —, et à la première sélection.
-    LaunchedEffect(etatListe) {
+    // L'unité fait partie de la clé : `focus` est le sien, et l'écran reste
+    // composé quand on en change.
+    LaunchedEffect(etatListe, chapitre.id) {
         etatListe.interactionSource.interactions.collect {
             if (it is DragInteraction.Start) focus = null
         }
@@ -382,6 +431,9 @@ public fun ChapterScreen(
             .onGloballyPositioned { cadre ->
                 val boite = cadre.boundsInRoot()
                 fenetre = boite.top to boite.bottom
+                // Comptée jusqu'au bas de l'écran, barre d'onglets comprise.
+                val screenBottom = cadre.findRootCoordinates().size.height
+                readingLine = boite.top + READING_LINE_SHARE * (screenBottom - boite.top)
             },
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = espace.page,
@@ -392,10 +444,11 @@ public fun ChapterScreen(
     ) {
         item { EnTete(chapitre, typo, livre, preferences.french, preferences.bookNaming) }
 
-        itemsIndexed(blocs) { bloc ->
+        itemsIndexed(blocs) { rank, bloc ->
             // Un titre, un paragraphe, une liste : courts, ils s'estompent en
             // bloc. Un bloc de versets, jamais — ses versets le font seuls.
-            Box(if (bloc is Block.Verses) Modifier else Modifier.estompeDuFocus(null)) {
+            val dimming = if (bloc is Block.Verses) Modifier else Modifier.estompeDuFocus(null)
+            Box(if (isIntroduction) dimming.tracksParagraph(rank, suivi) else dimming) {
             BlocDeTexte(
                 bloc = bloc,
                 typo = typo,
@@ -410,7 +463,7 @@ public fun ChapterScreen(
                 // pas dans les blocs réunis de la prose continue.
                 onLongVerse = { verset -> chapitre.positionOf(verset)?.let(onSource) },
                 marque = marque,
-                suivi = suivi,
+                suivi = suivi.takeUnless { isIntroduction },
             )
             }
         }
@@ -422,12 +475,22 @@ public fun ChapterScreen(
     }
 }
 
-/** `items` avec index, sans clé — les blocs n'ont pas d'identité stable. */
+/** Les bornes d'un bloc d'introduction, sous son rang — ce que les versets font pour un chapitre. */
+@Composable
+private fun Modifier.tracksParagraph(rank: Int, suivi: SuiviDeLecture): Modifier {
+    DisposableEffect(rank, suivi) { onDispose { suivi.oublier(listOf(rank)) } }
+    return onGloballyPositioned {
+        val top = it.positionInRoot().y
+        suivi.situer(rank, top, top + it.size.height)
+    }
+}
+
+/** `items` avec le rang, compté depuis 1, sans clé — les blocs n'ont pas d'identité stable. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexed(
     blocs: kotlin.collections.List<Block>,
-    contenu: @Composable (Block) -> Unit,
+    contenu: @Composable (Int, Block) -> Unit,
 ) {
-    items(blocs.size) { i -> contenu(blocs[i]) }
+    items(blocs.size) { i -> contenu(i + 1, blocs[i]) }
 }
 
 /**

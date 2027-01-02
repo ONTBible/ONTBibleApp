@@ -157,11 +157,7 @@ public struct BibleTab: View {
     /// L'action de « Reprendre » — le verset, explicitement : la promesse est
     /// de rendre l'endroit, pas le chapitre.
     private func reprendre(_ position: ReadingPosition) {
-        router.openWithSpotlight(
-            book: position.bookId,
-            chapter: position.chapterId,
-            verse: position.verse
-        )
+        router.resume(book: position.bookId, chapter: position.chapterId, place: position.verse, depth: position.depth)
     }
 
     /// L'en-tête d'un corpus — le titre, et le second nom dans le registre.
@@ -391,7 +387,7 @@ public struct BibleTab: View {
         var body: some View {
             ONTHero(
                 "Reprendre",
-                sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+                sousTitre: "\(model.title(of: position))",
                 subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
                 icone: "arrow.turn.down.right",
                 action: open
@@ -488,7 +484,7 @@ private struct ResumeRow: View {
     var body: some View {
         ONTHero(
             "Reprendre",
-            sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+            sousTitre: "\(model.title(of: position))",
             subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
             icone: "arrow.turn.down.right",
             action: open

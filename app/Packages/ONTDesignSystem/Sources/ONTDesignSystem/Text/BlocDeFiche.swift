@@ -91,7 +91,10 @@ public struct BlocDeFiche: View {
             let role: ONTUI.Role = titresPleins
                 ? (level <= 2 ? .title3 : .headline)
                 : (level <= 2 ? .subheadline : .footnote)
-            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: ONTTextStyle(
+            // Une fiche seulement : une ḥuqqah titre à sa façon, et la feuille
+            // de prononciation est un texte suivi.
+            let shown = titresPleins ? nodes : EntryHeading.localized(nodes)
+            Text(ONTTextRenderer.compose(shown, theme: theme, fond: ONTTextStyle(
                 font: ONTUI.fonte(role).weight(.semibold),
                 // **`##` en or, `###` à l'encre** : une partie, puis une
                 // sous-partie. Les deux étaient dorés et ne différaient que
@@ -152,19 +155,13 @@ public struct BlocDeFiche: View {
         // Pas la grille des chapitres : sur un téléphone, avec le texte
         // agrandi, ses cellules longues débordaient sur la rangée suivante et
         // une troisième colonne sortait de l'écran (vu sur simulateur). Ici,
-        // la première cellule titre la rangée ; les autres suivent dessous,
-        // nommées par leur en-tête dès qu'il y en a plus d'une.
+        // la première cellule titre la rangée ; la forme est dans `ProseTable`.
         //
         // Les versets restent nommés plutôt que laissés à un `default` :
         // l'ajout d'un cas au domaine doit casser ici. Ils ne peuvent pas
         // arriver — la prose de fiche n'en porte pas, la liseuse a sa vue.
-        case .table(let entetes, let lignes):
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(lignes.enumerated()), id: \.offset) { rang, ligne in
-                    if rang > 0 { Divider() }
-                    RangeeDeTableau(entetes: entetes, cellules: ligne)
-                }
-            }
+        case .table(let headers, let rows):
+            ProseTable(headers: headers, rows: rows, onSurface: titresPleins)
         case .verses:
             EmptyView()
         }
@@ -263,36 +260,5 @@ struct LigneEtiquetee: Equatable {
         let reste = String(apresLeSigne.dropFirst().drop { $0 == " " || $0 == "\u{00A0}" })
         etiquette = [.emphasis(signe)]
         explication = (reste.isEmpty ? [] : [.text(reste)]) + item.dropFirst(2)
-    }
-}
-
-/// Une rangée de tableau, posée en hauteur. Voir le cas `.table` de
-/// `BlocDeFiche`.
-private struct RangeeDeTableau: View {
-    @Environment(\.ontTheme) private var theme
-
-    let entetes: [[Inline]]
-    let cellules: [[Inline]]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let titre = cellules.first {
-                Text(ONTTextRenderer.compose(titre, theme: theme)).fontWeight(.semibold)
-            }
-            ForEach(Array(cellules.dropFirst().enumerated()), id: \.offset) { rang, cellule in
-                VStack(alignment: .leading, spacing: 2) {
-                    // Deux colonnes : la seconde se comprend seule. Au-delà,
-                    // chaque valeur dit à quelle colonne elle répond.
-                    if cellules.count > 2, rang + 1 < entetes.count {
-                        Text(ONTTextRenderer.compose(entetes[rang + 1], theme: theme))
-                            .font(ONTUI.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(ONTTextRenderer.compose(cellule, theme: theme))
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

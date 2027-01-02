@@ -9,10 +9,8 @@ import XCTest
 /// actif du nouveau groupe, l'intitulé d'une carte changerait. Ce que la
 /// Bible montre se lit sur le film.
 final class GroupReadingSyncTests: XCTestCase {
-    func testSwitchingGroupsMovesTheReadingWithoutRewritingTabs() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+    func testSwitchingGroupsMovesTheReadingWithoutRewritingTabs() throws {
+        let app = try XCUIApplication.ontRecentsWithTwoGroups()
         XCTAssertTrue(app.buttons["options-menu"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let cards = app.buttons.matching(identifier: "tab-card")
@@ -25,7 +23,7 @@ final class GroupReadingSyncTests: XCTestCase {
         let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
         XCTAssertGreaterThanOrEqual(active.count, 1, "aucune carte ne dit qu'elle est en lecture")
         app.buttons["options-menu"].tap()
-        app.buttons["Sélectionner des onglets"].tap()
+        app.buttons["Sélectionner des lectures"].tap()
         XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertEqual(active.count, 0, "le repère de lecture reste en sélection")
@@ -37,7 +35,7 @@ final class GroupReadingSyncTests: XCTestCase {
         let left = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
         let right = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         let bible = app.buttons["Bible"].firstMatch
-        let recents = app.buttons["Récents"].firstMatch
+        let recents = app.buttons["Lectures"].firstMatch
 
         // Vers le second groupe, puis la Bible : elle montre son onglet actif.
         centre.press(forDuration: 0.25, thenDragTo: left, withVelocity: 180, thenHoldForDuration: 0.4)

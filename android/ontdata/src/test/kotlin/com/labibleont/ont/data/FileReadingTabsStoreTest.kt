@@ -1,6 +1,7 @@
 package com.labibleont.ont.data
 
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReadingTabs
 import java.io.File
 import java.nio.file.Files
@@ -55,5 +56,28 @@ class FileReadingTabsStoreTest {
         val (t1, id) = ReadingTabs.initial(1).open("x", "x-1", null, 2)
         FileReadingTabsStore(f).save(t1.setPinned(id, true))
         assertTrue(FileReadingTabsStore(f).tabs.current.tabs.single().isPinned)
+    }
+
+    @Test
+    fun `le tri choisi et la reouverture traversent le disque`() {
+        val f = fichier()
+        val (t1, a) = ReadingTabs.initial(1).open("x", "x-1", null, 2)
+        val (t2, _) = t1.open("x", "x-2", null, 3)
+        val sorted = t2.activate(a).enterActiveTab(10).arrange(ReadingTabOrder.DATE_ADDED)
+        FileReadingTabsStore(f).save(sorted)
+        assertEquals(sorted, FileReadingTabsStore(f).tabs)
+    }
+
+    /** Un fichier d'avant le tri, ou un nom de tri inconnu : « Dernière ouverture ». */
+    @Test
+    fun `un fichier d avant le tri se lit par derniere ouverture`() {
+        for (order in listOf("", ""","order":"inconnu"""")) {
+            val f = fichier().apply {
+                writeText("""{"groups":[{"id":"g1","name":""$order,"tabs":[{"id":"t1","bookId":"x","chapterId":"x-1","openedAt":7}]}],"currentGroupId":"g1"}""")
+            }
+            val group = FileReadingTabsStore(f).tabs.current
+            assertEquals(ReadingTabOrder.LAST_OPENED, group.order)
+            assertEquals(7L, group.tabs.single().lastOpenedAt)
+        }
     }
 }

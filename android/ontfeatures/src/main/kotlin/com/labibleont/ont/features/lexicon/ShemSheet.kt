@@ -1,5 +1,8 @@
 package com.labibleont.ont.features.lexicon
 
+import com.labibleont.ont.features.text.LocalBookNaming
+import com.labibleont.ont.features.text.LocalPassages
+import com.labibleont.ont.kit.corpus.ontName
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.labibleont.ont.kit.corpus.Block
@@ -141,9 +144,11 @@ public fun ShemSheet(
         // Deux régimes pour le même composant sur deux plateformes divergeraient
         // à la première correction — c'est l'argument qui avait déjà fait préférer
         // un drapeau à une seconde vue, un cran plus bas.
-        for (bloc in (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()) {
+        val body = (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()
+        LexiconBodyGap(body)
+        for (bloc in body) {
             BlocDeFiche(
-                bloc = bloc,
+                bloc = bloc.inAppLanguage(),
                 typo = typo,
                 preferences = preferences,
             )
@@ -152,8 +157,10 @@ public fun ShemSheet(
         // Le premier emploi se **dérive** des passages, que le pipeline livre
         // dans l'ordre du texte (iOS, suite de #870) : le premier du corps qui
         // porte un verset, une introduction n'en ayant pas.
+        val passages = LocalPassages.current.value
+        val naming = LocalBookNaming.current
         LexiconLandmarksSection(
-            firstUse = firstUseOf(occurrences),
+            firstUse = firstUseOf(occurrences) { id -> passages?.bookOf?.invoke(id)?.ontName(naming) },
             bodyCount = entree.bodyCount,
             glossCount = entree.glossCount,
             forms = entree.forms,

@@ -9,7 +9,7 @@ class ReferenceStyleTest {
 
     @Test
     fun `a l ecran les deux-points prennent une espace fine insecable de chaque cote`() {
-        assertEquals("Genèse 1\u202F:\u202F6", ReferenceStyle.chapterVerse("Genèse 1", "6"))
+        assertEquals("\u2066Genèse 1\u202F:\u202F6\u2069", ReferenceStyle.chapterVerse("Genèse 1", "6"))
     }
 
     /** Le partage, lui, garde « 1:6 » : c'est la forme que les autres outils relisent. */

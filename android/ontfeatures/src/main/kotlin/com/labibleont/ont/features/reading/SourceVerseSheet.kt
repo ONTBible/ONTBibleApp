@@ -75,6 +75,7 @@ import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.lexicon.inAppLanguage
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.ports.SourcesRepository
@@ -563,7 +564,7 @@ private fun WordCard(
         ) {
             when (emptyCardMessage(recherche)) {
                 null -> for (bloc in definition) {
-                    BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences)
+                    BlocDeFiche(bloc = bloc.inAppLanguage(), typo = typo, preferences = preferences)
                 }
                 EmptyCardMessage.LOADING -> Unit
                 EmptyCardMessage.NO_DEFINITION -> Text(
