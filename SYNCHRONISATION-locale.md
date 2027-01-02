@@ -1662,3 +1662,13 @@ le retour en haut ne joue que si le tri change ou si une carte passe en tête.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS (#1323), affichage seulement.
+
+## 2 janvier 2027 — Android : la pastille des groupes répond au doigt (#1328) *(local)*
+
+Gonflement dès le contact, lueur dorée, étirement, vibrations à 0,12 s puis au
+menu à 0,5 s ; icônes du menu en or. Animations réduites : la lueur seule.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1329), affichage et gestes seulement. La loupe de verre n'a
+pas d'équivalent sur Android : une pastille teintée en tient lieu.

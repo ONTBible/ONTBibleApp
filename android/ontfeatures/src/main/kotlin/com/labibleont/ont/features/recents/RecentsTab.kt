@@ -1500,6 +1500,7 @@ public fun RecentsTab(
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
                 position = ::shownPosition,
+                reducedMotion = mouvementReduit,
                 pull = ::pull,
                 attraction = { attraction.value },
                 modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height }.then(tirerLaBarre),
@@ -2554,29 +2555,30 @@ private fun MenuDeLaCapsule(
     val contexte = LocalContext.current
     val tous = ui.shown(model)
     val rouge = MaterialTheme.colorScheme.error
+    val gold = ONTColors.accent(LocalReadingTheme.current)
     var tri by remember { mutableStateOf(false) }
     DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.manage_groups)) },
-            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+            leadingIcon = { Icon(Icons.Filled.FilterNone, null, tint = gold) },
             onClick = { fermer(); ui.managingGroups = true },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.select_tabs)) },
-            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, tint = gold) },
             enabled = tous.isNotEmpty(),
             onClick = { fermer(); ui.selection = emptySet() },
         )
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(R.string.sort_by)) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, tint = gold) },
             enabled = tous.size >= 2,
             onClick = { tri = true },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.copy_references)) },
-            leadingIcon = { Icon(Icons.Filled.Link, null) },
+            leadingIcon = { Icon(Icons.Filled.Link, null, tint = gold) },
             enabled = tous.isNotEmpty(),
             onClick = { fermer(); copier(contexte, tous.joinToString("\n\n") { reference(it, ctx) }) },
         )
