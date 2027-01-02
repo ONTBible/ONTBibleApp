@@ -1,5 +1,34 @@
 [
   {
+    "channel": "app-store",
+    "version": "1.1.1",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Récents devient « Lectures »",
+        "text": "Chaque carte montre la page où vous en étiez, et un sélecteur sépare le Corpus des Ḥuqqot."
+      },
+      {
+        "title": "D’un groupe à l’autre",
+        "text": "Glissez la page pour changer de groupe, et tirez après le dernier pour en créer un. Chacun se rouvre là où vous l’aviez laissé."
+      },
+      {
+        "title": "Des boutons qui répondent",
+        "text": "Ils cèdent sous le doigt dès que vous les touchez."
+      },
+      {
+        "title": "Les passages d’une fiche",
+        "text": "Ils portent le nom du livre et s’ouvrent au bon verset."
+      },
+      {
+        "title": "Les tableaux des ḥuqqot",
+        "text": "Ils se lisent en deux colonnes."
+      }
+    ]
+  },
+  {
     "channel": "beta",
     "version": "1.1.1",
     "date": "2027-01-02",

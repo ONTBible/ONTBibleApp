@@ -1183,9 +1183,9 @@ jobs:
       # **L'événement intégré** — la carte « Mise à jour » dans la fiche et
       # les recherches de l'App Store (Gloire, 16 décembre 2026). Déposé
       # dans la soumission iOS ouverte, **sans l'envoyer** : `pommier submit`
-      # juste après envoie les deux ensemble. pommier ne le pose que sur une
-      # version x.y.0 (`when: minor`) et dit « Skipped » sur un correctif,
-      # donc l'étape reste inconditionnelle.
+      # juste après envoie les deux ensemble. **Toute version a le sien**,
+      # correctif compris (`when: always`, Gloire, 2 janvier 2027) : ses textes
+      # et ses visuels se refont avant la promotion vers `app-store`.
       #
       # Les deux visuels (`app/AppStore/evenement/`, carte 1920×1080 et page
       # 1080×1920) sont dessinés par Gloire. **Tant qu'ils manquent, l'étape
