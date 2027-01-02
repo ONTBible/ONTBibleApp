@@ -5,18 +5,13 @@ import XCTest
 final class OuSontLesOptionsTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication.ont()
-        app.launch()
-        Thread.sleep(forTimeInterval: 7)
+        app = try XCUIApplication.ontAccount()
     }
 
     func testLEntreeEstDansLaSectionLecture() {
-        app.buttons["Vous"].tap()
-        Thread.sleep(forTimeInterval: 2)
-
-        let entree = app.staticTexts["Options de partage"]
+        let entree = app.accountRow("Options de partage")
         XCTAssertTrue(entree.waitForExistence(timeout: 5), "l'entrée est introuvable")
 
         let vue = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
