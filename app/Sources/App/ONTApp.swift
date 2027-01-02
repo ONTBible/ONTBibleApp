@@ -112,7 +112,12 @@ struct ONTApp: App {
     /// bundle et que les surlignages vont sur le disque — remplacer l'un ou
     /// l'autre ne demande de toucher qu'à ces lignes.
     @Environment(\.scenePhase) private var phase
-    @State private var composition = Composition()
+    @State private var mine = Composition()
+    /// La démonstration ou l'app vide, tant qu'elle est ouverte. `mine` reste
+    /// en vie derrière, intacte : la rebâtir enregistrerait deux fois la tâche
+    /// de fond du système.
+    @State private var disposable: Composition?
+    private var composition: Composition { disposable ?? mine }
     @State private var loadError: String?
 
     /// Le délégué des notifications se pose **avant la fin du lancement** :
@@ -143,6 +148,8 @@ struct ONTApp: App {
                 afterOpening: { await composition.afterOpening() }
             ) {
                 RootView()
+                    .id(composition.space)
+                    .environment(\.ontReaderSpaceSwitch, ReaderSpaceSwitch(current: composition.space, open: open))
                     .ontWhatsNew(composition.whatsNew, preferences: composition.reading.preferences) {
                         Task { await SystemNotifications.askAtLaunch() }
                     }
@@ -177,7 +184,7 @@ struct ONTApp: App {
                     // a posé — c'est ce que le lecteur voit en premier.
                     .task { await composition.account.synchroniseSiPossible() }
                     .onChange(of: phase) { _, nouvelle in
-                        guard nouvelle != .active else { return }
+                        guard nouvelle != .active, composition.space == .mine else { return }
                         RaccourcisDeLIcone.poser(
                             position: composition.reading.position,
                             versetDuJour: DailySelection.verse(
@@ -214,6 +221,7 @@ struct ONTApp: App {
                 // retoucher son réglage.
                 .task {
                     await composition.loadDailyPool()
+                    guard composition.space == .mine else { return }
                     await DailyVerseNotifications.reschedule(
                         composition.reading.preferences.daily,
                         pool: composition.dailyPool,
@@ -230,6 +238,21 @@ struct ONTApp: App {
     /// Sert à conduire l'app depuis la ligne de commande — captures et
     /// vérifications — sans passer par la confirmation système que déclenche
     /// un lien ouvert de l'extérieur.
+    private func open(_ space: ReaderSpace) {
+        disposable?.discard()
+        guard space != .mine else {
+            disposable = nil
+            mine.becomeCurrent()
+            return
+        }
+        let opened = Composition(space: space)
+        // La démonstration garde le thème et la taille du lecteur ; l'app vide
+        // montre les réglages d'origine.
+        if space == .demo { opened.reading.preferences = mine.reading.preferences }
+        opened.router.tab = .bible
+        disposable = opened
+    }
+
     private func openLaunchArgumentURL() {
         #if DEBUG
         guard
