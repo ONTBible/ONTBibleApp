@@ -1681,3 +1681,12 @@ balayage et le déplacement. La page ne le dessine que d'une carte à l'autre.
 ### Pourquoi cette entrée est locale
 
 Même défaut qu'iOS, corrigé à l'affichage.
+
+## 2 janvier 2027 — Android : les passages d'une fiche se lisent et s'ouvrent (#1333) *(local)*
+
+La même ligne que dans la recherche ; toucher un passage referme les fiches et
+ouvre le verset ; un verset ne paraît qu'une fois par niveau.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1335), affichage et navigation seulement.
