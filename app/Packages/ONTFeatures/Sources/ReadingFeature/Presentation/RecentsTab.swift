@@ -156,7 +156,7 @@ public struct RecentsTab: View {
                     TextField("Nom du groupe", text: $newGroupName)
                     Button("Créer") {
                         ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
-                            recents.addGroup(named: newGroupName, moving: movingToNewGroup)
+                            confirm(recents.addGroup(named: newGroupName, moving: movingToNewGroup))
                         }
                         if !movingToNewGroup.isEmpty { selection = nil }
                         newGroupName = ""
@@ -1291,7 +1291,7 @@ public struct RecentsTab: View {
                     Toggle(Self.title(of: group), systemImage: "square.on.square", isOn: .constant(true))
                 } else {
                     Button(Self.title(of: group), systemImage: "square.on.square") {
-                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                        move(ids, to: group)
                         selection = nil
                     }
                 }
@@ -1522,7 +1522,7 @@ public struct RecentsTab: View {
             let ids: Set<UUID> = [tab.id]
             let groups = recents.tabs.groups.filter { $0.id != recents.current.id }.map { group in
                 UIAction(title: Self.title(of: group)) { _ in
-                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    move(ids, to: group)
                     selection = nil
                 }
             }
@@ -1580,7 +1580,7 @@ public struct RecentsTab: View {
         Menu {
             ForEach(recents.tabs.groups.filter { !holdsAll(of: ids, $0) }) { group in
                 Button(Self.title(of: group)) {
-                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    move(ids, to: group)
                     selection = nil
                 }
             }
@@ -1690,6 +1690,20 @@ public struct RecentsTab: View {
             })
     }
 
+    private func move(_ ids: Set<UUID>, to group: ReadingTabGroup) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.move(ids, toGroup: group.id)) }
+    }
+
+    /// La carte quitte l'écran pour un groupe qu'on ne voit pas : sans un mot,
+    /// un déplacement ressemble à une perte.
+    private func confirm(_ move: ReadingTabsMove?) {
+        guard let move, let group = recents.tabs.groups.first(where: { $0.id == move.destinationId }) else { return }
+        messages?.show(
+            .moved(to: Self.title(of: group)) { [recents, reduceMotion] in
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.undo(move) }
+            })
+    }
+
     /// La coche dit le tri que le groupe garde ; en choisir un autre la déplace.
     private func isArranged(by order: ReadingTabOrder) -> Binding<Bool> {
         Binding {
@@ -1714,6 +1728,7 @@ public struct RecentsTab: View {
         guard !lines.isEmpty else { return }
         ONTPressePapier.poser(lines.joined(separator: "\n\n"))
         copies += 1
+        messages?.show(.copied)
     }
 
     /// Le nom du livre et l'adresse, sans lien — l'intitulé d'un onglet dans
@@ -3014,7 +3029,10 @@ extension GroupsList {
             Label("Partager", systemImage: "square.and.arrow.up")
         }
         .disabled(group.tabs.isEmpty)
-        Button("Copier les références", systemImage: "doc.on.doc") { ONTPressePapier.poser(text) }
+        Button("Copier les références", systemImage: "doc.on.doc") {
+            ONTPressePapier.poser(text)
+            messages?.show(.copied)
+        }
             .disabled(group.tabs.isEmpty)
         if !group.isMain {
             Divider()
