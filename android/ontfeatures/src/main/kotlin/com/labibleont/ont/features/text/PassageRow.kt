@@ -53,7 +53,7 @@ internal fun PassageRow(
 ) {
     val theme = LocalReadingTheme.current
     // L'adresse dans le book — « 9 : 7 », ou l'unité seule.
-    val unite = chapterId.removePrefix("$bookId-").replace("0-intro", "— intro")
+    val unite = chapterId.removePrefix("$bookId-").replace("0-intro", stringResource(R.string.introduction))
     val adresse = verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
 
     Column(
