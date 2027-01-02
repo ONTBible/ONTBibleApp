@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.ColumnScope
@@ -1110,6 +1112,8 @@ public fun RecentsTab(
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
         val repere = remember { RepereDePage() }
+        // Posé, le liseré appartient à sa carte ; ailleurs, la page le porte.
+        val restingOutline = remember { mutableStateOf<String?>(null) }
         val memory = ui.gridMemory(groupe.id, shelf)
         val etatDeGrille = memory.state
         SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
@@ -1227,6 +1231,7 @@ public fun RecentsTab(
                                 // En sélection, le repère de l'onglet actif disparaît.
                                 active = selection == null && tab.id in actifs,
                                 choisie = selection?.contains(tab.id),
+                                outlined = selection == null && tab.id == restingOutline.value,
                                 onCadre = { cadres[tab.id] = it },
                                 onCadreDePage = { cadresDePage[tab.id] = it },
                                 onOuvrir = { toucher(tab) },
@@ -1290,6 +1295,7 @@ public fun RecentsTab(
                     id = actifDeLaGrille,
                     cible = actifDeLaGrille?.let { cadresDePage[it] },
                     fenetre = cadresDeGrille[groupe.id],
+                    resting = restingOutline,
                     mouvementReduit = mouvementReduit,
                 )
             }
@@ -1535,7 +1541,14 @@ public fun RecentsTab(
                     .size(with(densite) { glisser.taille.width.toDp() }, with(densite) { glisser.taille.height.toDp() })
                     .shadow(18.dp, forme)
                     .clip(forme)
-                    .background(ONTColors.background(theme)),
+                    .background(ONTColors.background(theme))
+                    .then(
+                        if (tab.id == shelf.tabInReading(model.current)?.id) {
+                            Modifier.border(2.dp, ONTColors.accent(theme), forme)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 val face = pictures.cached(tab.id)
                 if (face != null) {
@@ -1749,6 +1762,8 @@ private fun Carte(
     francaisRecu: Boolean,
     active: Boolean,
     choisie: Boolean?,
+    /** Le liseré de la lecture en cours est posé sur elle : il bouge avec elle. */
+    outlined: Boolean,
     onCadre: (Rect) -> Unit,
     onCadreDePage: (Rect) -> Unit,
     onOuvrir: () -> Unit,
@@ -1891,11 +1906,12 @@ private fun Carte(
                         face(c.boundsInRoot())
                     }
                     .alpha(if (tenue) 0f else 1f)
+                    .then(if (outlined) Modifier.goldGlow(ONTColors.accent(theme)) else Modifier)
                     .shadow(if (souleve) 18.dp else 4.dp, forme)
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
                     .background(ONTColors.background(theme))
-                    .border(contour, forme)
+                    .border(if (outlined) BorderStroke(2.dp, or) else contour, forme)
                     // **L'appui long ouvre le menu ; si le doigt part, le menu se
                     // referme et la carte suit** — comme chez Safari, où les deux
                     // interactions vivent sur la même vue (iOS `CardHost`).
@@ -2597,16 +2613,45 @@ private fun MenuDeLaCapsule(
     MenuTri(ouvert && tri, model) { tri = false; fermer() }
 }
 
+/** Le trait d'or et sa lueur. */
+private fun goldStroke(gold: Color, width: Float, glow: Float): android.graphics.Paint =
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = width
+        color = gold.toArgb()
+        setShadowLayer(glow, 0f, 0f, gold.copy(alpha = 0.55f).toArgb())
+    }
+
+/** La lueur autour de la carte qui porte le liseré, hors de son rognage. */
+private fun Modifier.goldGlow(gold: Color): Modifier = drawWithCache {
+    val width = 2.dp.toPx()
+    val radius = ONTRadius.card.toPx()
+    val paint = goldStroke(gold, width, 8.dp.toPx())
+    onDrawBehind {
+        drawIntoCanvas {
+            it.nativeCanvas.drawRoundRect(width / 2, width / 2, size.width - width / 2, size.height - width / 2, radius, radius, paint)
+        }
+    }
+}
+
 /**
- * Le liseré de l'onglet actif — **un seul**, dessiné par la page sur le cadre
- * de la carte active : 2 dp d'or et une lueur or à 55 %, rayon 8.
+ * Le liseré de l'onglet actif, 2 dp d'or et une lueur or à 55 %. **Posé, c'est
+ * sa carte qui le porte** : il la suit sous l'appui, le balayage et le menu
+ * (iOS #1334). La page ne le dessine que pendant le trajet.
  *
  * Quand l'actif change, il glisse de l'ancienne carte à la nouvelle (ressort
  * 0,6 s, rebond 0,25 : raideur (2π / 0,6)² ≈ 110, amortissement 0,75).
  * Le défilement, lui, ne s'anime pas : le liseré suit la carte au pixel.
  */
 @Composable
-private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementReduit: Boolean) {
+private fun LisereActif(
+    id: String?,
+    cible: Rect?,
+    fenetre: Rect?,
+    /** La carte qui le porte au repos ; `null` tant qu'il voyage. */
+    resting: MutableState<String?>,
+    mouvementReduit: Boolean,
+) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     val densite = LocalDensity.current
@@ -2614,15 +2659,10 @@ private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementRedu
     var dernier by remember { mutableStateOf<String?>(null) }
     var visible by remember { mutableStateOf(false) }
     var enVol by remember { mutableStateOf(false) }
-    // Il apparaît en fondu, au rythme de la cascade des cartes.
-    val opacite = remember { Animatable(0f) }
-    LaunchedEffect(visible) {
-        if (visible) opacite.animateTo(1f, if (mouvementReduit) snap() else tween(250)) else opacite.snapTo(0f)
-    }
-
     LaunchedEffect(id, cible) {
         if (id == null || cible == null) {
             visible = false
+            resting.value = null
             dernier = id
             return@LaunchedEffect
         }
@@ -2630,27 +2670,22 @@ private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementRedu
         dernier = id
         if ((change && visible && !mouvementReduit) || enVol) {
             enVol = true
+            resting.value = null
             position.animateTo(cible, spring(dampingRatio = 0.75f, stiffness = 110f))
             enVol = false
         } else {
             position.snapTo(cible)
             visible = true
         }
+        resting.value = id
     }
 
-    if (!visible) return
+    if (!visible || resting.value == id) return
     val rayon = with(densite) { ONTRadius.card.toPx() }
     val trait = with(densite) { 2.dp.toPx() }
     val lueur = with(densite) { 8.dp.toPx() }
-    val pinceau = remember(or, trait, lueur) {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = trait
-            color = or.toArgb()
-            setShadowLayer(lueur, 0f, 0f, or.copy(alpha = 0.55f).toArgb())
-        }
-    }
-    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = opacite.value }) {
+    val pinceau = remember(or, trait, lueur) { goldStroke(or, trait, lueur) }
+    Canvas(Modifier.fillMaxSize()) {
         val r = position.value
         val bord = fenetre
         // Hors de la grille (sous le titre, sous la barre), il ne se montre pas.

@@ -1672,3 +1672,12 @@ menu à 0,5 s ; icônes du menu en or. Animations réduites : la lueur seule.
 
 Rattrapage d'iOS (#1329), affichage et gestes seulement. La loupe de verre n'a
 pas d'équivalent sur Android : une pastille teintée en tient lieu.
+
+## 2 janvier 2027 — Android : le cadre doré suit la carte de la lecture en cours (#1334) *(local)*
+
+Au repos, la carte porte elle-même son liseré : il la suit sous l'appui long, le
+balayage et le déplacement. La page ne le dessine que d'une carte à l'autre.
+
+### Pourquoi cette entrée est locale
+
+Même défaut qu'iOS, corrigé à l'affichage.
