@@ -9,23 +9,13 @@ import XCTest
 final class SurlignagesTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication.ont()
-        app.launch()
-        Thread.sleep(forTimeInterval: 7)
+        app = try XCUIApplication.ontAccount()
     }
 
     func testLaPageMontreCeQuiAEteMarque() {
-        app.buttons["Vous"].tap()
-        Thread.sleep(forTimeInterval: 1.5)
-
-        // Une `NavigationLink` dont le libellé est un `LabeledContent` ne
-        // s'expose pas comme bouton : SwiftUI en fait deux textes, le titre et
-        // son décompte. On touche le titre, et le toucher traverse jusqu'à la
-        // ligne — un `descendants(matching: .any)` attrape au contraire le
-        // premier conteneur venu, qui n'est pas touchable.
-        let entree = app.staticTexts["Surlignages"]
+        let entree = app.accountRow("Surlignages")
         XCTAssertTrue(
             entree.waitForExistence(timeout: 5),
             "l'entrée « Surlignages » manque à l'onglet Vous — à l'écran : "
@@ -40,7 +30,7 @@ final class SurlignagesTests: XCTestCase {
 
         // Le livre en en-tête, et un verset marqué dessous.
         XCTAssertTrue(
-            app.staticTexts["Bereshit"].waitForExistence(timeout: 5),
+            app.staticTexts["Bə-řéʾshīth"].waitForExistence(timeout: 5),
             "le livre ne fait pas d'en-tête — à l'écran : "
                 + "\(Array(app.staticTexts.allElementsBoundByIndex.map(\.label).prefix(25)))")
     }

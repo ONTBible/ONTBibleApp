@@ -95,7 +95,7 @@ AFFICHES = [
     ),
     (
         ["Vos passages", "restent ouverts."],
-        "Des onglets pour garder plusieurs chapitres sous la main.",
+        "Gardez plusieurs chapitres sous la main, chacun à sa place.",
     ),
     (
         ["Un chantier", "ouvert."],
