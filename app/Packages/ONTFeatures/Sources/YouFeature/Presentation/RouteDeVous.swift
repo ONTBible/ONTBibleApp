@@ -57,6 +57,8 @@ enum RouteDeVous: Hashable {
     /// configuration donne deux types différents à compiler, et chaque `switch`
     /// doit alors porter le même `#if`.
     case catalogue
+    /// Sous `#if DEBUG` au site d'appel, comme `catalogue`.
+    case superUser
 
     /// Le titre de l'écran.
     ///
@@ -83,6 +85,7 @@ enum RouteDeVous: Hashable {
         case .sourceTexts: String(localized: "Textes d'origine")
         case .printedBible: String(localized: "La Bible imprimée")
         case .catalogue: "Design system"  // ne se traduit pas : écran de développement, sous DEBUG
+        case .superUser: "Super user"  // ne se traduit pas : écran de développement, sous DEBUG
         }
     }
 }

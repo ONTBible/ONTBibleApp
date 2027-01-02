@@ -94,7 +94,7 @@ struct RootView: View {
         // est choisi : un atelier descendu maintenant sera lu la prochaine
         // fois. Pas de tâche d'arrière-plan : le manifeste fait deux cents
         // octets, et le demander coûte moins que de décider quand le demander.
-        .task { await composition.workshop.synchroniser() }
+        .task { if composition.space == .mine { await composition.workshop.synchroniser() } }
     }
 
     /// **Sur l'iPhone, Qahal et le compte vivent sous la vue principale.**
@@ -373,6 +373,7 @@ struct RootView: View {
     }
 
     private func shareDailyVerseWithWidget() {
+        guard composition.space == .mine else { return }
         Task {
             await composition.shareDailyPoolWithWidget()
             SharedDailyReferences.write(composition.upcomingDailyReferences)
@@ -384,6 +385,7 @@ struct RootView: View {
     ///
     /// La feature ne fait que dire « le lecteur a changé d'avis ».
     private func appliquer(_ schedule: DailyVerseSchedule) async -> Bool {
+        guard composition.space == .mine else { return true }
         guard schedule.enabled else {
             await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
                 references: composition.upcomingDailyReferences)
@@ -402,6 +404,7 @@ struct RootView: View {
     /// désabonner d'abord laisserait un jeton mort dans la table jusqu'à ce
     /// qu'une diffusion le heurte.
     private func appliquerParutions(_ actif: Bool) async -> Bool {
+        guard composition.space == .mine else { return true }
         // **iOS seulement.** Les notifications distantes passent par APNs et
         // un jeton d'appareil ; le Mac les gère autrement, et une liseuse de
         // bureau n'en a pas besoin pour rendre son service. On rend `false` :
