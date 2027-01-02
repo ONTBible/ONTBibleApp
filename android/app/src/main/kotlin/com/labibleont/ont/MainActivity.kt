@@ -1,7 +1,10 @@
 package com.labibleont.ont
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.positionInRoot
 import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
 import com.labibleont.ont.designsystem.motion.BackGesture
 import com.labibleont.ont.designsystem.motion.leavingOnBack
@@ -114,7 +117,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedVisibility
+import com.labibleont.ont.features.recents.ArrivalCoverLayer
+import com.labibleont.ont.features.text.LocalPassages
+import com.labibleont.ont.features.text.PassageActions
 import com.labibleont.ont.features.you.openIn
+import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.reader.urlIn
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
@@ -178,6 +185,7 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
+import com.labibleont.ont.features.lexicon.LinkedEntries
 import com.labibleont.ont.features.lexicon.cleDeNom
 import com.labibleont.ont.features.lexicon.cleDeTerme
 import com.labibleont.ont.features.lexicon.sourceWordRowId
@@ -463,19 +471,25 @@ private fun VoletDeFiche(
             }
             fiche.kind == EntryKind.NAME -> key(fiche.lemme) {
                 shemot.fiche(fiche.lemme)?.let { entree ->
-                    ShemSheet(
-                        entree = entree,
-                        occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
-                        reglages = preferences,
-                        lireLeCorps = shemot::definition,
-                    )
+                    LinkedEntries(lexique, shemot, preferences) {
+                        ShemSheet(
+                            entree = entree,
+                            occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
+                            reglages = preferences,
+                            lireLeCorps = shemot::definition,
+                        )
+                    }
                 }
             }
             fiche.kind == EntryKind.SOURCE_WORD -> key(fiche.lemme) {
-                SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
+                LinkedEntries(lexique, shemot, preferences) {
+                    SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
+                }
             }
             else -> key(fiche.lemme) {
-                TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+                LinkedEntries(lexique, shemot, preferences) {
+                    TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+                }
             }
         }
     }
@@ -929,7 +943,12 @@ public class MainActivity : ComponentActivity() {
             ) {}
 
             ONTTheme(theme = preferences.theme) {
-            CompositionLocalProvider(LocalHebreuDInterface provides preferences.interfaceHebrewFont) {
+            // Rempli par la racine, lu par les fiches.
+            val passages = remember { mutableStateOf<PassageActions?>(null) }
+            CompositionLocalProvider(
+                LocalHebreuDInterface provides preferences.interfaceHebrewFont,
+                LocalPassages provides passages,
+            ) {
               CompositionLocalProvider(LocalBookNaming provides preferences.bookNaming) {
                 val askForNotifications = {
                     if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
@@ -1105,6 +1124,9 @@ private fun Racine(
     // « Reprendre », sélecteur — et reçoit le focus d'arrivée (iOS #608). Un
     // renvoi suivi le remet à faux : il défile, sans focus.
     var focusVise by remember { mutableStateOf(false) }
+    // La place de cet appareil qu'on reprend, prise à l'arrivée : la position
+    // continue de bouger ensuite, et ne doit pas redéplacer la page.
+    var restoredPlace by remember { mutableStateOf<RestoredPlace?>(null) }
 
     // ## Récents et les champs d'onglet (iOS #608)
     //
@@ -1121,7 +1143,17 @@ private fun Racine(
     // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
     // dès le lancement : sans carte active, la lecture en devient une.
     LaunchedEffect(lecture.derniereLue) {
-        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse) }
+        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse, it.depth) }
+    }
+    // Une carte n'avance dans « Dernière ouverture » que si sa page arrive à
+    // l'écran : ni au lancement, ni par « Mettre en lecture » (iOS #1281).
+    val chapterOnScreen = lecture.chapitre?.id?.takeIf { ecran == Ecran.Lecture }
+    LaunchedEffect(chapterOnScreen) {
+        if (chapterOnScreen != null) recents.enterActiveTab()
+    }
+    // Une ḥuqqah lue alimente Récents, comme un chapitre (#1288).
+    LaunchedEffect(chuqqot.position) {
+        chuqqot.position?.let { recents.followChuqqah(it.id, it.block) }
     }
 
     // ## La pile des renvois suivis
@@ -1496,6 +1528,7 @@ private fun Racine(
     val recentsUi = rememberRecentsUi()
     val recentsCtx = RecentsContexte(
         livreDe = lecture::esquisse,
+        chuqqahDe = { id -> chuqqot.chuqqot.firstOrNull { it.id == id } },
         francaisRecu = preferences.french,
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
@@ -1506,6 +1539,7 @@ private fun Racine(
     val prepareBible: (ReadingTab) -> Unit = { tab ->
         lecture.ouvrir(tab.bookId, tab.chapterId)
         versetVise = tab.verse
+        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
         bibleGardeSaPage = true
     }
     LaunchedEffect(recents) {
@@ -2006,7 +2040,19 @@ private fun Racine(
                 }
             },
         ) { marges ->
-            Box(modifier = Modifier.fillMaxSize().padding(marges)) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(marges).onGloballyPositioned {
+                    if (auPremierPlan && affiche == Ecran.Lecture) recentsUi.readingTop = it.positionInRoot().y
+                },
+            ) {
+                // L'image de la carte ouverte, par-dessus la page tant qu'elle
+                // n'est pas posée (#1274).
+                recentsUi.cover?.takeIf { auPremierPlan }?.let { cover ->
+                    ArrivalCoverLayer(cover, onGone = { recentsUi.cover = null }, Modifier.matchParentSize().zIndex(2f))
+                    // Une ḥuqqah est posée quand son onglet a rejoint le bloc.
+                    val landed = cover.chuqqahId != null && chuqqot.ouverte?.id == cover.chuqqahId && chuqqot.resume == null
+                    LaunchedEffect(cover, landed) { if (landed) cover.settle() }
+                }
                 // ## La carte arrive et repart, elle ne clignote pas (refonte #788)
                 //
                 // Elle monte du bas en fondu, sur les ressorts du thème Expressive,
@@ -2081,6 +2127,7 @@ private fun Racine(
                             // Un verset choisi dans le sélecteur est une arrivée
                             // visée : le focus, et non plus une sélection.
                             versetVise = verset
+                            restoredPlace = null
                             focusVise = verset != null
                             ecran = Ecran.Lecture
                         },
@@ -2152,6 +2199,10 @@ private fun Racine(
                                 reglages = preferences,
                                 livre = lecture.esquisse(chapitre.bookId),
                                 versetVise = versetVise,
+                                covered = { recentsUi.cover?.chapterId == chapitre.id },
+                                onSettled = { recentsUi.cover?.takeIf { it.chapterId == chapitre.id }?.settle() },
+                                depthToRestore = restoredPlace
+                                    ?.takeIf { it.chapterId == chapitre.id && it.verse == versetVise }?.depth,
                                 focusVise = focusVise,
                                 etatListe = etatDeLecture,
                                 selection = lecture.selection,
@@ -2186,7 +2237,7 @@ private fun Racine(
                                     lecture.basculer(n)
                                     lecture.retenir(n)
                                 },
-                                onPositionLue = { n -> lecture.retenir(n) },
+                                onPositionLue = { n, depth -> lecture.retenir(n, depth) },
                                 marque = { verset -> lecture.surlignage(verset)?.color },
                                 onShem = { lemme -> shem = lemme },
                                 // ## Un renvoi ouvre la ḥuqqah qu'il désigne
@@ -2311,6 +2362,7 @@ private fun Racine(
                                                 // nous s'ouvre avec elle.
                                                 lecture.basculer(n)
                                                 versetVise = n
+                                                restoredPlace = null
                                                 focusVise = false
                                             } else {
                                                 versetVise = null
@@ -2350,6 +2402,7 @@ private fun Racine(
                         onReprendre = { position ->
                             lecture.ouvrir(position.bookId, position.chapterId)
                             versetVise = position.verse
+                            restoredPlace = RestoredPlace(position.chapterId, position.verse, position.depth)
                             focusVise = true
                             ecran = Ecran.Lecture
                         },
@@ -2372,15 +2425,32 @@ private fun Racine(
                         ui = recentsUi,
                         model = recents,
                         ctx = recentsCtx,
-                        uniteDe = { lecture.unite(it.bookId, it.chapterId) },
+                        uniteDe = { if (it.chuqqahId == null) lecture.unite(it.bookId, it.chapterId) else null },
+                        preferences = preferences,
                         filtre = filtreDeRecents,
                         onFiltre = { filtreDeRecents = it },
                         onOuvrir = { tab ->
-                            lecture.ouvrir(tab.bookId, tab.chapterId)
-                            versetVise = tab.verse
-                            focusVise = tab.verse != null
-                            onglet = Onglet.BIBLE
-                            ecran = Ecran.Lecture
+                            val huqqah = tab.chuqqahId
+                            if (huqqah != null) {
+                                portee.launch {
+                                    val found = chuqqot.trouver(huqqah)
+                                    if (found != null) {
+                                        chuqqot.resume = ChuqqotModel.Position(huqqah, tab.verse)
+                                        chuqqot.ouverte = found
+                                        onglet = Onglet.HUQQOT
+                                        ecran = Ecran.Onglets
+                                    } else {
+                                        messages.showSnackbar(ressources.getString(FeaturesR.string.chuqqah_not_readable, huqqah))
+                                    }
+                                }
+                            } else {
+                                lecture.ouvrir(tab.bookId, tab.chapterId)
+                                versetVise = tab.verse
+                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
+                                focusVise = tab.verse != null
+                                onglet = Onglet.BIBLE
+                                ecran = Ecran.Lecture
+                            }
                         },
                         onPreparer = prepareBible,
                         onBible = {
@@ -2391,6 +2461,11 @@ private fun Racine(
                         onNouvelOnglet = {
                             onglet = Onglet.BIBLE
                             bibleGardeSaPage = false
+                            ecran = Ecran.Onglets
+                        },
+                        onHuqqot = { showList ->
+                            if (showList) chuqqot.ouverte = null
+                            onglet = Onglet.HUQQOT
                             ecran = Ecran.Onglets
                         },
                         onRemiseAuSommaire = remiseAuSommaire,
@@ -2410,6 +2485,7 @@ private fun Racine(
                             // Le verset du résultat — ou celui qu'ouvre un titre —
                             // reçoit le focus d'arrivée.
                             versetVise = verset
+                            restoredPlace = null
                             focusVise = verset != null
                             ecran = Ecran.Lecture
                         },
@@ -2482,6 +2558,38 @@ private fun Racine(
 
     // ## La feuille du verset d'origine
     //
+    // Un passage d'une fiche s'ouvre comme un renvoi : il referme les fiches et
+    // s'empile sur la lecture en cours (iOS #1333).
+    val passages = LocalPassages.current
+    val openPassage: (Occurrence) -> Unit = { passage ->
+        terme = null
+        shem = null
+        sourceWord = null
+        sourceDemandee = null
+        val depart = lecture.chapitre
+        if (ecran == Ecran.Lecture && depart != null && depart.id != passage.chapterId) {
+            retoursDeRenvoi.add(
+                RetourDeLecture(
+                    livreId = depart.bookId,
+                    uniteId = depart.id,
+                    versets = lecture.selection,
+                    rang = etatDeLecture.firstVisibleItemIndex,
+                    decalage = etatDeLecture.firstVisibleItemScrollOffset,
+                ),
+            )
+        }
+        onglet = Onglet.BIBLE
+        ecran = Ecran.Lecture
+        lecture.ouvrir(passage.bookId, passage.chapterId)
+        versetVise = passage.verse
+        restoredPlace = null
+        focusVise = passage.verse != null
+    }
+    SideEffect {
+        (passages as MutableState<PassageActions?>).value =
+            PassageActions(openPassage, recherche::book, preferences.french)
+    }
+
     // Composée **avant** les feuilles de fiche : une fiche ouverte depuis un mot
     // de l'hébreu se pose par-dessus, et la refermer rend le verset.
     sourceDemandee?.let { demande ->
@@ -2504,19 +2612,21 @@ private fun Racine(
             onDismissRequest = { sourceDemandee = null },
             containerColor = ONTColors.background(theme),
         ) {
-            SourceVerseSheet(
-                unitTitle = demande.unitTitle,
-                position = demande.position,
-                sources = sources,
-                reglages = preferences,
-                entryOf = ficheDUnMot,
-                onOpenEntry = { cible ->
-                    when (cible) {
-                        is CibleDuNiveauTrois.Term -> terme = cible.lemma
-                        is CibleDuNiveauTrois.Shem -> shem = cible.lemma
-                    }
-                },
-            )
+            LinkedEntries(lexique, shemot, preferences) {
+                SourceVerseSheet(
+                    unitTitle = demande.unitTitle,
+                    position = demande.position,
+                    sources = sources,
+                    reglages = preferences,
+                    entryOf = ficheDUnMot,
+                    onOpenEntry = { cible ->
+                        when (cible) {
+                            is CibleDuNiveauTrois.Term -> terme = cible.lemma
+                            is CibleDuNiveauTrois.Shem -> shem = cible.lemma
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -2526,12 +2636,14 @@ private fun Racine(
                 onDismissRequest = { shem = null },
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(
-                    entree = entree,
-                    occurrences = remember(lemme) { shemot.occurrences(lemme) },
-                    reglages = preferences,
-                    lireLeCorps = shemot::definition,
-                )
+                LinkedEntries(lexique, shemot, preferences) {
+                    ShemSheet(
+                        entree = entree,
+                        occurrences = remember(lemme) { shemot.occurrences(lemme) },
+                        reglages = preferences,
+                        lireLeCorps = shemot::definition,
+                    )
+                }
             }
         }
     }
@@ -2541,7 +2653,9 @@ private fun Racine(
             onDismissRequest = { sourceWord = null },
             containerColor = ONTColors.surface(theme),
         ) {
-            SourceWordSheet(key = key, model = lexique, settings = preferences)
+            LinkedEntries(lexique, shemot, preferences) {
+                SourceWordSheet(key = key, model = lexique, settings = preferences)
+            }
         }
     }
 
@@ -2566,7 +2680,9 @@ private fun Racine(
             onDismissRequest = { terme = null },
             containerColor = ONTColors.surface(theme),
         ) {
-            TermSheet(lemme = lemme, model = lexique, reglages = preferences)
+            LinkedEntries(lexique, shemot, preferences) {
+                TermSheet(lemme = lemme, model = lexique, reglages = preferences)
+            }
         }
     }
 }
@@ -2731,3 +2847,5 @@ private data class SourceRequest(val position: VersePosition, val unitTitle: Str
             )
     }
 }
+
+private data class RestoredPlace(val chapterId: String, val verse: Int?, val depth: Double?)

@@ -32,7 +32,7 @@ where Element: Sendable {
 /// * **l'apostrophe et les signes ne comptent pas** : `'Elohim` se range sous
 ///   `E`. Une lettre `'` dans le rail ne dit rien à personne. Les demi-anneaux
 ///   ʾ et ʿ non plus : `ʿĀdāh` se range sous `A` ;
-/// * **le schwa vaut e** : `Məthūshāʾél` se range comme `Methushael`.
+/// * **le schwa vaut e** : `MəthūshāʾÉl` se range comme `Methushael`.
 ///
 /// Tout ce qui ne commence par aucune lettre — un chiffre, un signe — va sous
 /// **`#`**, placé en fin de rail comme dans Contacts.

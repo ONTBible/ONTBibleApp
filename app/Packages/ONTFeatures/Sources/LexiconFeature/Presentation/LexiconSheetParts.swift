@@ -102,8 +102,12 @@ struct LexiconLandmarksSection: View {
 }
 
 /// Where a word or a name appears, with the body/all switch.
+///
+/// A passage opens like a reference touched in the sheet's own text, and reads
+/// like a search result: same row, `ONTPassageRow`.
 struct LexiconOccurrencesSection: View {
-    @Environment(\.ontTheme) private var theme
+    @Environment(LexiconModel.self) private var model
+    @Environment(\.openURL) private var openURL
 
     let occurrences: [Occurrence]
     @Binding var bodyOnly: Bool
@@ -111,7 +115,7 @@ struct LexiconOccurrencesSection: View {
     private static let shownAtMost = 60
 
     var body: some View {
-        let shown = bodyOnly ? occurrences.filter { $0.level == .body } : occurrences
+        let shown = (bodyOnly ? occurrences.filter { $0.level == .body } : occurrences).onePerVerse()
 
         Section {
             if shown.isEmpty {
@@ -121,22 +125,19 @@ struct LexiconOccurrencesSection: View {
             } else {
                 ForEach(Array(shown.prefix(Self.shownAtMost).enumerated()), id: \.offset) {
                     _, occurrence in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(Self.reference(occurrence))
-                                .font(ONTUI.caption.monospaced())
-                                .foregroundStyle(ONTColors.accent(theme.mode))
-                            if occurrence.level == .gloss {
-                                Text("glose")
-                                    .font(ONTUI.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        Text(occurrence.snippet)
-                            .font(ONTUI.callout)
-                            .foregroundStyle(.secondary)
+                    Button { open(occurrence) } label: {
+                        ONTPassageRow(
+                            book: model.book(occurrence.bookId), bookId: occurrence.bookId,
+                            chapterId: occurrence.chapterId, verse: occurrence.verse,
+                            isGloss: occurrence.level == .gloss,
+                            excerpt: occurrence.snippet, match: occurrence.form
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
                     }
-                    .padding(.vertical, 2)
+                    .buttonStyle(.ontLigne)
+                    .accessibilityHint(Text("Ouvre le passage"))
+                    .accessibilityIdentifier("sheet-passage")
                 }
 
                 if shown.count > Self.shownAtMost {
@@ -158,11 +159,36 @@ struct LexiconOccurrencesSection: View {
         .ontRow()
     }
 
-    static func reference(_ occurrence: Occurrence) -> String {
-        let unit = occurrence.chapterId
-            .replacingOccurrences(of: "-", with: " ")
-            .replacingOccurrences(of: " 0 intro", with: " — intro")
-        guard let verse = occurrence.verse else { return unit }
-        return ReferenceStyle.chapterVerse(unit, "\(verse)")
+    private func open(_ occurrence: Occurrence) {
+        guard
+            let url = Router.crossReference(
+                book: occurrence.bookId, chapter: occurrence.chapterId, verse: occurrence.verse)
+        else { return }
+        openURL(url)
+    }
+}
+
+extension View {
+    /// **Un renvoi referme la fiche d'où il part.** Le routeur referme les
+    /// siennes ; celles que le Lexique présente lui-même restaient ouvertes
+    /// par-dessus le passage, et le toucher semblait ne rien faire.
+    func closesOnCrossReference(_ close: @escaping @MainActor () -> Void) -> some View {
+        modifier(ClosesOnCrossReference(close: close))
+    }
+}
+
+private struct ClosesOnCrossReference: ViewModifier {
+    @Environment(\.openURL) private var openAbove
+    let close: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        content.environment(
+            \.openURL,
+            OpenURLAction { url in
+                if url.scheme == Router.scheme, url.host == "renvoi" { close() }
+                openAbove(url)
+                return .handled
+            }
+        )
     }
 }

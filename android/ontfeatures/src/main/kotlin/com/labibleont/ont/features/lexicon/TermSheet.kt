@@ -113,13 +113,16 @@ public fun TermSheet(
         }
 
         entree.definition?.let { blocs ->
-            if (needsMeaningTitle(blocs)) LexiconSectionTitle(stringResource(R.string.what_it_means))
+            if (needsMeaningTitle(blocs)) {
+                LexiconSectionTitle(stringResource(R.string.what_it_means))
+            } else {
+                LexiconBodyGap(blocs)
+            }
             for (bloc in blocs) {
                 BlocDeFiche(
-                    bloc = bloc,
+                    bloc = bloc.inAppLanguage(),
                     typo = typo,
                     preferences = preferences,
-                    titresPleins = true,
                 )
             }
         }

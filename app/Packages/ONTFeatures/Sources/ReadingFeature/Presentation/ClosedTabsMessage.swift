@@ -10,7 +10,7 @@ extension BriefMessage {
         }
         let count = removal.closedTabCount
         return BriefMessage(
-            count == 1 ? String(localized: "Onglet fermé") : String(localized: "\(count) onglets fermés"),
+            count == 1 ? String(localized: "Lecture retirée") : String(localized: "\(count) lectures retirées"),
             systemImage: "xmark", undo: undo)
     }
 }

@@ -82,3 +82,11 @@ public data class Occurrence(
     public val level: OccurrenceLevel,
     public val snippet: String,
 )
+
+/**
+ * Une ligne par verset et par niveau : un mot deux fois dans un verset donnait
+ * deux lignes qui ouvrent le même endroit. Sans verset (une introduction), les
+ * passages restent distincts.
+ */
+public fun List<Occurrence>.onePerVerse(): List<Occurrence> =
+    distinctBy { Triple(it.chapterId, it.level, it.verse?.toString() ?: it.snippet) }

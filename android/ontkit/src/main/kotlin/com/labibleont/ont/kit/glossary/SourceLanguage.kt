@@ -65,10 +65,13 @@ public enum class WordNature {
  */
 public enum class ShemNature(private val code: String) {
     PERSON("personne"),
+
+    /** Qui n'existe que dans une parabole, un poème ou une vision : le semeur (#1279). */
+    FIGURE("figure"),
     PLACE("lieu"),
     PEOPLE("peuple"),
 
-    /** *Mīkhāʾél*, *Gavřīʾél* : un envoyé. */
+    /** *MīkhāʾÉl*, *GavřīʾÉl* : un envoyé. */
     MESSENGER("messager"),
 
     /** Un dieu des nations : *Baʿal*, *Dāgōn*. */

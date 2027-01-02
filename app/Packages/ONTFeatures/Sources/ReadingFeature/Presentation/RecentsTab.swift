@@ -35,6 +35,7 @@ public struct RecentsTab: View {
     @Environment(\.self) private var environment
     @Environment(\.displayScale) private var displayScale
     private var spacing = ONTSpacing()
+    @AppStorage("recentsShelf") private var shelf = RecentsShelf.corpus
 
     @State private var isNamingGroup = false
     @State private var newGroupName = ""
@@ -48,10 +49,13 @@ public struct RecentsTab: View {
     /// « Déplacer vers › Nouveau groupe… ». Vide pour un groupe créé seul.
     @State private var movingToNewGroup: Set<UUID> = []
     @State private var isShowingGroups = false
-    /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
-    @State private var cardFrames: [CardID: CGRect] = [:]
+    /// Le cadre de chaque carte **dans sa page**, et non à l'écran : à l'écran
+    /// il changeait à chaque image d'un défilement, et toutes les cartes se
+    /// redessinaient avec lui (#1305). `screenFrame` le rend à l'écran.
+    @State private var cardFrames: [UUID: CGRect] = [:]
     #if os(iOS)
         @State private var openingStage = CardOpeningStage()
+        @State private var pictures = CardPictures()
     #else
         /// L'ouverture en cours : la surface née sur la carte, et si elle
         /// couvre déjà l'écran.
@@ -70,6 +74,10 @@ public struct RecentsTab: View {
     /// Le défilement de chaque page de groupe — ce que l'*autoscroll* d'un
     /// glisser fait avancer.
     @State private var pageScrolls: [UUID: ScrollPosition] = [:]
+    /// Où le sélecteur se pose dans chaque page quand rien n'a défilé.
+    @State private var selectorRests: [UUID: CGFloat] = [:]
+    private nonisolated static let pinnedGap: CGFloat = 8
+    private static let pageSpace = "recents-page"
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -78,14 +86,24 @@ public struct RecentsTab: View {
     /// place (vidéo de Gloire, 20 h 50, 60 i/s : carte posée à 3,83 s, titre
     /// de 3,97 à 4,10 s). Le vecteur va de la nouvelle place à l'ancienne.
     @State private var landing: (tab: UUID, from: CGSize)?
-    /// **La page montrée, en indice fractionnaire** — 2,4, c'est 40 % du
-    /// chemin entre la page 2 et la page 3. La capsule la tient sous le doigt.
-    @State private var pagePosition: Double = 0
-    /// Le doigt est sur la capsule : c'est elle qui mène la page.
-    @State private var isSwitching = false
+    /// La page montrée, et son mouvement.
+    @State private var pager = GroupPager()
+    @State private var places = GroupPlaces()
+    /// **Tirer après le dernier groupe en crée un** : la carte découverte est
+    /// devenue la page, et l'on écrit son nom (#1305).
+    @State private var isCreatingGroup = false
+    @State private var createdGroupName = ""
+    @FocusState private var isCreatedNameFocused: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
     /// La carte soulevée par un glissement : elle passe au-dessus de ses
     /// voisines, qu'elle survole en allant vers la gauche.
     @State private var lifted: UUID?
+    /// La carte que son menu a soulevée : sa case se vide le temps du menu,
+    /// sans quoi son liseré restait en bas quand sa page montait.
+    @State private var raisedByMenu: UUID?
+    /// La carte vers laquelle le liseré glisse : elle attend qu'il arrive
+    /// pour porter le sien.
+    @State private var outlineDestination: UUID?
     /// Ce qui fait vibrer la copie — un compteur, pour que deux copies de
     /// suite vibrent deux fois.
     @State private var copies = 0
@@ -120,7 +138,7 @@ public struct RecentsTab: View {
                 .ontTitreDEcran(selection == nil ? "" : screenTitle)
                 .toolbarTitleMenu { groupsMenu }
                 .toolbar { toolbarContent }
-                .ontDrawerButton(isHidden: isRenamingGroup || isSearchingTabs)
+                .ontDrawerButton(isHidden: isRenamingGroup || isCreatingGroup || isSearchingTabs)
                 #if os(iOS)
                     // **Pas de barre de navigation, dans aucun mode** : ses
                     // boutons flottent sur la page, comme ceux de Safari. Le
@@ -149,12 +167,13 @@ public struct RecentsTab: View {
                         movingToNewGroup = []
                     }
                 }
-                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes d'onglets")) {
+                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes")) {
                     GroupsList(
                         references: { group in group.tabs.map(reference).joined(separator: "\n\n") },
                         label: { tab in shortReference(tab) },
                         open: { group, tab in
                             recents.select(group: group.id)
+                            shelf = RecentsShelf(of: tab)
                             isShowingGroups = false
                             selection = nil
                             Task { @MainActor in
@@ -167,6 +186,19 @@ public struct RecentsTab: View {
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
+                .onChange(of: reading.allBooks.map(\.id), initial: true) { rankTheBooks() }
+                // La carte qu'on vient d'ouvrir est passée en tête : on revient
+                // là où elle est.
+                // Changer de groupe change aussi la première carte : là, rien ne
+                // remonte.
+                .onChange(of: shownHead, initial: true) { _, head in
+                    guard places.hasNewFirstCard(head.card, on: head.page),
+                        recents.current.order == .lastOpened, dragging == nil
+                    else { return }
+                    pageScrolls[head.page.group, default: ScrollPosition()].scrollTo(edge: .top)
+                }
+                .onChange(of: drawnGroups) { before, now in keepPlaces(of: before.filter { !now.contains($0) }) }
+                .onChange(of: shelf) { before, now in turnOtherGroups(from: before, to: now) }
                 .onChange(of: recents.current.id) { readTheCurrentGroup() }
                 .sensoryFeedback(.success, trigger: copies)
         }
@@ -174,11 +206,78 @@ public struct RecentsTab: View {
 
     // MARK: - Ce qu'on voit
 
+    private func shelved(_ group: ReadingTabGroup) -> [ReadingTab] { group.tabs.filter(shelf.holds) }
+
+    /// Les cartes du groupe courant que le sélecteur montre : **les gestes qui
+    /// valent pour toutes ne touchent qu'elles**. Fermer ou copier ce qu'on ne
+    /// voit pas serait une surprise.
+    private var shownTabs: [ReadingTab] { shelved(recents.current) }
+
+    private struct ShownHead: Equatable {
+        let page: GroupPlaces.Page
+        let card: UUID?
+    }
+
+    private var shownHead: ShownHead {
+        ShownHead(page: .init(group: recents.current.id, shelf: shelf), card: shownTabs.first?.id)
+    }
+
+    /// Les groupes dont la page est dessinée.
+    private var drawnGroups: [UUID] {
+        recents.tabs.groups.enumerated().filter { pager.mounted.contains($0.offset) }.map(\.element.id)
+    }
+
+    /// Ces pages ne sont plus dessinées : leur place les attend.
+    private func keepPlaces(of groups: [UUID]) {
+        for group in groups {
+            let page = GroupPlaces.Page(group: group, shelf: shelf)
+            leave(page)
+            pageScrolls[group] = ScrollPosition(y: places.offset(of: page))
+            dragBox.scrolls[group] = nil
+        }
+    }
+
+    /// Le sélecteur vaut pour tous les groupes : chacun retrouve sa place de
+    /// ce côté-là. Le groupe courant, lui, montre ses premières cartes.
+    private func turnOtherGroups(from before: RecentsShelf, to now: RecentsShelf) {
+        for group in recents.tabs.groups.map(\.id) where group != recents.current.id {
+            leave(.init(group: group, shelf: before))
+            pageScrolls[group] = ScrollPosition(y: places.offset(of: .init(group: group, shelf: now)))
+        }
+    }
+
+    private func leave(_ page: GroupPlaces.Page) {
+        guard let geometry = dragBox.scrolls[page.group] else { return }
+        places.leave(page, at: geometry.contentOffset.y + geometry.contentInsets.top)
+    }
+
+    /// Changer d'étagère vide la sélection : elle garderait des cartes qu'on
+    /// ne voit plus.
+    private var shelfChoice: Binding<RecentsShelf> {
+        Binding {
+            shelf
+        } set: { chosen in
+            shelf = chosen
+            if selection != nil { selection = [] }
+            showFirstCards()
+        }
+    }
+
+    /// L'autre côté commence à ses premières cartes, sans que le sélecteur
+    /// quitte le doigt qui vient de le toucher.
+    private func showFirstCards() {
+        let page = recents.current.id
+        guard let geometry = dragBox.scrolls[page], let rest = selectorRests[page] else { return }
+        let pinned = max(0, rest - Self.pinnedGap)
+        guard geometry.contentOffset.y + geometry.contentInsets.top > pinned else { return }
+        pageScrolls[page, default: ScrollPosition()].scrollTo(y: pinned)
+    }
+
     /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
     /// comme dans la Bible (voir `ONTTabFilter`).
     private func visibleTabs(_ group: ReadingTabGroup) -> [ReadingTab] {
         let query = isSearchingTabs ? tabQuery : tabFilter
-        return group.tabs.filter { tab in
+        return shelved(group).filter { tab in
             if let title = tab.chuqqahId.flatMap(chuqqot.title) { return ONTTabFilter.matches(query, title) }
             guard let book = reading.outline(tab.bookId) else { return true }
             return ONTTabFilter.matches(query, in: book.searchableNames)
@@ -218,7 +317,7 @@ public struct RecentsTab: View {
     private var screenTitle: String {
         guard selection != nil else { return Self.title(of: recents.current) }
         return selectedTabs.isEmpty
-            ? String(localized: "Sélectionner des onglets")
+            ? String(localized: "Sélectionner des lectures")
             : String(localized: "Sélection : \(selectedTabs.count)")
     }
 
@@ -228,28 +327,37 @@ public struct RecentsTab: View {
     private var content: some View {
         // **Les groupes sont des pages posées côte à côte**, dans l'ordre de
         // la capsule — relevé image par image sur Safari (Gloire, 11/12/26).
-        // La rangée se décale d'un indice *fractionnaire* que la capsule tient
-        // sous le doigt : passer d'un groupe à l'autre fait glisser les deux
-        // pages ensemble, en continu, puis elles se posent en ressort.
+        // La rangée se décale d'un indice *fractionnaire* que tient le doigt,
+        // sur la page ou sur la capsule : les deux pages glissent ensemble, en
+        // continu, puis se posent avec leur élan (`GroupPager`).
         GeometryReader { screen in
             let groups = recents.tabs.groups
-            HStack(spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    Group {
-                        // Seules les pages voisines de la position sont
-                        // dessinées : les autres sont hors de l'écran.
-                        if abs(Double(index) - pagePosition) < 1.5 {
-                            groupPage(group)
-                        } else {
-                            Color.clear
+            ZStack(alignment: .topLeading) {
+                NewGroupReveal(
+                    pager: pager, pageWidth: screen.size.width,
+                    screenInsets: screen.safeAreaInsets, isNaming: isCreatingGroup, name: $createdGroupName, isFocused: $isCreatedNameFocused,
+                    create: createNamedGroup)
+                HStack(spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        Group {
+                            // Seules les pages proches sont dessinées.
+                            if pager.mounted.contains(index) {
+                                groupPage(group)
+                            } else {
+                                Color.clear
+                            }
                         }
+                        .frame(width: screen.size.width)
+                        .modifier(TouchableWhenHeaded(pager: pager, rank: index))
                     }
-                    .frame(width: screen.size.width)
-                    .allowsHitTesting(group.id == recents.current.id)
                 }
+                .modifier(FollowsGroupPager(pager: pager, pageWidth: screen.size.width))
+                .frame(width: screen.size.width, alignment: .leading)
             }
-            .offset(x: -pagePosition * screen.size.width)
-            .frame(width: screen.size.width, alignment: .leading)
+            .contentShape(.rect)
+            #if os(iOS)
+                .gesture(pageSwipe(across: screen.size.width))
+            #endif
         }
         // Le fond plus sombre de Safari vient d'`ontScreen()` : né ici, il est
         // devenu le jeton `screenVeil` de tous les écrans d'onglet.
@@ -299,11 +407,17 @@ public struct RecentsTab: View {
                     // Elle reste en sélection, comme celle de Safari : élargie,
                     // ses deux boutons partis sur les côtés.
                     GroupSwitcherBar(
-                        pagePosition: $pagePosition, isSwitching: $isSwitching,
+                        pager: pager,
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true },
+                        releasePastTheLast: { release(velocity: 0) },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
+                    .lensMenu(lensUIMenu)
+                    // Le clavier prend sa place le temps de nommer un groupe.
+                    .opacity(isCreatingGroup ? 0 : 1)
+                    .allowsHitTesting(!isCreatingGroup)
+                    .accessibilityHidden(isCreatingGroup)
                     // **Une taille fixe, marges comprises** : ses noms et sa
                     // hauteur ne suivent pas la taille du texte, mais ses
                     // marges et ses symboles la suivaient. Au plus grand
@@ -326,6 +440,7 @@ public struct RecentsTab: View {
         #endif
         #if os(iOS)
             .background { CardOpeningAnchor(stage: openingStage).ignoresSafeArea() }
+            .task(id: wantedPictures) { await takePictures() }
             // **Le récepteur du dépôt, par-dessus tout, le temps d'un
             // glisser** — voir `DropCatcher`.
             .overlay {
@@ -344,19 +459,115 @@ public struct RecentsTab: View {
                 .allowsHitTesting(dragging != nil)
             }
         #endif
-        .onAppear { pagePosition = currentIndex }
+        .onChange(of: recents.tabs.groups.count, initial: true) { _, count in pager.lastGroup = count - 1 }
+        .onChange(of: reduceMotion, initial: true) { _, reduces in pager.reduceMotion = reduces }
+        .onAppear { if !isCreatingGroup { pager.jump(to: currentIndex) } }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
         // la page rejoint le groupe courant en ressort. Sur l'indice, et non
         // sur le groupe : supprimer un groupe placé avant lui le décale sans
         // en changer.
         .onChange(of: currentIndex) {
-            guard !isSwitching else { return }
-            ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
+            guard pager.heading != currentIndex else { return }
+            pager.settle(on: currentIndex)
         }
+        .onChange(of: pager.landed) { adoptTheLandedGroup() }
     }
 
-    private var currentIndex: Double {
-        Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
+    /// La page est posée : son groupe devient le courant.
+    private func adoptTheLandedGroup() {
+        let groups = recents.tabs.groups
+        guard groups.indices.contains(pager.heading), groups[pager.heading].id != recents.current.id else { return }
+        recents.select(group: groups[pager.heading].id)
+    }
+
+    private var currentIndex: Int {
+        recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0
+    }
+
+    #if os(iOS)
+        private func pageSwipe(across width: CGFloat) -> GroupSwipe {
+            GroupSwipe(
+                canBegin: { isForward in
+                    guard dragging == nil, !isRenamingGroup, !isCreatingGroup, !isSearchingTabs else { return false }
+                    if isForward { return currentIndex < recents.tabs.groups.count - 1 || selection == nil }
+                    // Rien avant le premier groupe : ce geste ouvre Qahal. Sans
+                    // panneau, la page résiste.
+                    return currentIndex > 0 || openDrawer == nil
+                },
+                isRightToLeft: layoutDirection == .rightToLeft,
+                onBegin: {
+                    pager.beginPageSwipe()
+                    dragBox.swipeOrigin = pager.position
+                },
+                onChange: { translation in
+                    pager.move(to: swipedPosition(translation, across: width))
+                },
+                onEnd: { translation, velocity in
+                    pager.move(to: swipedPosition(translation, across: width))
+                    release(velocity: Double(velocity / max(width, 1)))
+                })
+        }
+    #endif
+
+    private func swipedPosition(_ translation: CGFloat, across width: CGFloat) -> Double {
+        let wanted = GroupPaging.resisted(dragBox.swipeOrigin + Double(translation / max(width, 1)))
+        let last = Double(recents.tabs.groups.count - 1)
+        // En sélection, rien ne se crée : le dernier groupe résiste aussi.
+        guard selection != nil, wanted > last else { return min(wanted, last + 1) }
+        return last + (wanted - last) * 0.3
+    }
+
+    private func release(velocity: Double) {
+        let groups = recents.tabs.groups
+        let landing = GroupPaging.landing(
+            heading: pager.heading, position: pager.position, velocity: velocity, count: groups.count,
+            isAttracted: pager.isAttracted, canCreate: selection == nil)
+        if landing == groups.count {
+            isCreatingGroup = true
+            pager.settle(on: landing, velocity: velocity, duration: 0.6) {
+                isCreatedNameFocused = true
+            }
+        } else {
+            pager.settle(on: landing, velocity: velocity)
+        }
+        pager.endPageSwipe()
+    }
+
+    /// Le groupe naît sous son nom, exactement là où est sa carte. Sans nom, il
+    /// prend celui qu'on lisait.
+    private func createNamedGroup() {
+        let typed = createdGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        recents.addGroup(named: typed.isEmpty ? NewGroupReveal.defaultName : typed)
+        // Dans la même image : le neuf est le dernier, et non plus « après ».
+        pager.lastGroup = recents.tabs.groups.count - 1
+        endCreatingGroup()
+    }
+
+    private func cancelCreatingGroup() {
+        pager.settle(on: currentIndex)
+        endCreatingGroup()
+    }
+
+    private func endCreatingGroup() {
+        isCreatedNameFocused = false
+        createdGroupName = ""
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { isCreatingGroup = false }
+    }
+
+    /// Le cadre d'une carte à l'écran, là où sa page est en ce moment.
+    private func screenFrame(of card: CardID) -> CGRect? {
+        let id: UUID
+        let group: UUID?
+        switch card {
+        case .tab(let tab):
+            id = tab
+            group = recents.tabs.groups.first { $0.tabs.contains { $0.id == tab } }?.id
+        case .new:
+            id = recents.current.id
+            group = id
+        }
+        guard let frame = cardFrames[id], let origin = group.flatMap({ dragBox.pageOrigins[$0] }) else { return nil }
+        return frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
     /// Une page : les épinglés, la grille, la carte « + ».
@@ -367,29 +578,64 @@ public struct RecentsTab: View {
     /// l'autre — le liseré sautait. Ici, un seul liseré, posé sur le cadre de
     /// la carte active : quand elle change, c'est sa position qui s'anime, et
     /// il glisse de l'ancienne carte à la nouvelle (Gloire, 16/12/26).
+    ///
+    /// **Le temps du trajet seulement.** Posé, il est à la carte : elle cède
+    /// sous le doigt, se glisse, se soulève, et un liseré resté à la page n'en
+    /// suivait rien (« le liseré est immobile », Gloire, 1/01/27).
     @ViewBuilder
     private func activeOutline(of group: ReadingTabGroup) -> some View {
-        if selection == nil, let active = group.activeTab, dragging != active.id,
-            let frame = cardFrames[.tab(active.id)]
+        if selection == nil, let active = shelf.tabInReading(of: group), dragging != active.id,
+            let frame = cardFrames[active.id]
         {
             GeometryReader { page in
-                let origin = page.frame(in: .global).origin
-                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                    .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
-                    // Une lueur dorée : le relief d'un objet qui se déplace,
-                    // plutôt que d'un trait qui saute.
-                    .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
-                    .frame(width: frame.width, height: frame.width / TabCard.pageRatio)
-                    .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
+                let bounds = page.frame(in: .named(Self.pageSpace))
+                // `offset` compte depuis le début de la ligne, à droite en hébreu.
+                let start = layoutDirection == .rightToLeft ? bounds.maxX - frame.maxX : frame.minX - bounds.minX
+                // Épinglée, la carte est une capsule.
+                let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
+                let isTravelling = outlineDestination == active.id
+                ReadingOutline(
+                    shape: RoundedRectangle(
+                        cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
+                )
+                    .frame(width: frame.width, height: height)
+                    .offset(x: start, y: frame.minY - bounds.minY)
                     .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
+                    .opacity(isTravelling ? 1 : 0)
+                    .animation(nil, value: isTravelling)
+                    .onChange(of: active.id) { _, destination in sendOutline(to: destination) }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .transition(.opacity)
-            // **Il arrive avec sa carte** : les cartes entrent en cascade, et
-            // sans lui, un cadre vide traversait seul l'écran au retour de la
-            // lecture (film du 30/12/26, #1097).
-            .ontApparition(gridTabs(group).firstIndex { $0.id == active.id } ?? 0)
+            // D'un côté à l'autre, c'est un autre liseré : il ne traverse pas.
+            .id(shelf)
+        }
+    }
+
+    private func sendOutline(to card: UUID) {
+        guard !reduceMotion else { return }
+        outlineDestination = card
+        Task {
+            // Un ressort de 0,6 s dépasse et revient : on le laisse se poser.
+            try? await Task.sleep(for: .milliseconds(900))
+            if outlineDestination == card { outlineDestination = nil }
+        }
+    }
+
+    private var shelfSelector: some View {
+        let segments = RecentsShelf.allCases.map { ($0, $0.label) }
+        #if os(iOS)
+            return ONTGlassSegments(selection: shelfChoice, segments: segments)
+        #else
+            return ONTSegments(
+                selection: shelfChoice, segments: segments, title: String(localized: "Lectures à montrer"))
+        #endif
+    }
+
+    private var emptyShelfHint: Text {
+        switch shelf {
+        case .corpus: Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
+        case .chuqqot: Text("Les ḥuqqot que l'on ouvre se retrouvent ici.")
         }
     }
 
@@ -445,9 +691,25 @@ public struct RecentsTab: View {
                     }
                 }
             }
+            shelfSelector
+                .padding(.horizontal, ONTLayout.largeTitleMargin)
+                // **Le titre défile, le sélecteur reste**, sous les boutons du
+                // haut, et les cartes passent derrière son verre : celui
+                // d'Apple Music (vidéo de Gloire, 1/01/27).
+                .visualEffect { selector, place in
+                    selector.offset(y: max(0, Self.pinnedGap - place.frame(in: .scrollView).minY))
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.pageSpace)).minY } action: {
+                    selectorRests[group.id] = $0
+                }
+                .padding(.top, spacing.m)
+                .zIndex(1)
+            VStack(spacing: 0) {
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
+                // Par le haut : sous les cartes d'une même rangée, les titres
+                // n'ont pas tous la même hauteur aux grandes tailles.
+                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m, alignment: .top)],
                 spacing: spacing.m
             ) {
                 // Dans l'ordre des onglets, la carte « + » en dernier — comme
@@ -461,10 +723,10 @@ public struct RecentsTab: View {
                 // Ni en sélection, ni en recherche : la carte « + » n'est pas
                 // un résultat.
                 if selection == nil && !isSearchingTabs {
-                    NewTabCard { enter(.new) }
+                    NewTabCard(shelf: shelf) { enter(.new) }
                         .ontApparition(gridTabs(group).count)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            cardFrames[.new] = $0
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+                            cardFrames[group.id] = $0
                         }
                 }
             }
@@ -473,16 +735,22 @@ public struct RecentsTab: View {
             .padding(.top, hasFloatingButtons || selection == nil ? titleToGrid : spacing.m)
             .padding(.bottom, spacing.m)
 
-            if group.tabs.isEmpty {
-                Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
+            if shelved(group).isEmpty {
+                emptyShelfHint
                     .font(ONTUI.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, spacing.xxl)
                     .padding(.top, spacing.s)
             }
+            }
+            // Sur les cartes seules : le sélecteur passe devant.
+            .overlay(alignment: .topLeading) { activeOutline(of: group) }
           }
-          .overlay(alignment: .topLeading) { activeOutline(of: group) }
+          .coordinateSpace(.named(Self.pageSpace))
+          .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: {
+              dragBox.pageOrigins[group.id] = $0
+          }
         }
         .scrollPosition(
             Binding(
@@ -522,11 +790,23 @@ public struct RecentsTab: View {
     /// Le `✓` de Safari : refermer la grille et retrouver sa lecture — l'onglet
     /// actif s'il y en a un, sinon la Bible telle qu'on l'a laissée.
     private func backToReading() {
+        if shelf == .chuqqot {
+            router.tab = .chuqqot
+            return
+        }
         if let active = recents.current.activeTabId {
             enter(.tab(active))
         } else {
             router.tab = .bible
         }
+    }
+
+    private func picture(of tab: ReadingTab) -> Image? {
+        #if os(iOS)
+            pictures.faces[tab.id].map { Image(uiImage: $0) }
+        #else
+            nil
+        #endif
     }
 
     private func card(_ tab: ReadingTab) -> some View {
@@ -537,12 +817,14 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
-            isActive: activeTabIds.contains(tab.id),
+            isActive: tabIdsInReading.contains(tab.id),
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
             showsActive: selection == nil,
-            isHeld: dragging == tab.id,
-            isReferenceHidden: dragging == tab.id && !isHeldCardDropped
+            isOutlineArriving: outlineDestination == tab.id,
+            isHeld: dragging == tab.id || raisedByMenu == tab.id,
+            isReferenceHidden: dragging == tab.id && !isHeldCardDropped,
+            picture: picture(of: tab)
         )
         return Group {
             #if os(iOS)
@@ -552,6 +834,9 @@ public struct RecentsTab: View {
                     tab: tab.id, canDrag: canReorder,
                     image: { liftImage(of: tab) },
                     menu: { selection == nil ? cardUIMenu(tab) : nil },
+                    menuRaised: { isRaised in
+                        if isRaised { raisedByMenu = tab.id } else if raisedByMenu == tab.id { raisedByMenu = nil }
+                    },
                     lifted: { touch in
                         // Du doigt au centre de la vignette : où on l'a saisie.
                         if let center = faceCenter(of: tab.id) {
@@ -569,8 +854,8 @@ public struct RecentsTab: View {
             #endif
         }
         .zIndex(lifted == tab.id ? 1 : 0)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-            cardFrames[.tab(tab.id)] = $0
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+            cardFrames[tab.id] = $0
         }
         // Fermée, la carte file hors de l'écran, à gauche — dans le sens du
         // glissement, depuis là où le doigt l'a laissée — et les autres se
@@ -578,13 +863,13 @@ public struct RecentsTab: View {
         .transition(
             .asymmetric(
                 insertion: .scale(scale: 0.92).combined(with: .opacity),
-                removal: .offset(x: -TabCard.flight).combined(with: .opacity)))
+                removal: .offset(x: layoutDirection == .rightToLeft ? TabCard.flight : -TabCard.flight).combined(with: .opacity)))
     }
 
     private func beginDragging(_ tab: UUID) {
         guard dragging != tab else { return }
         dragging = tab
-        dragOrigin = cardFrames[.tab(tab)]
+        dragOrigin = screenFrame(of: .tab(tab))
         landing = nil
         isHeldCardDropped = false
     }
@@ -594,20 +879,23 @@ public struct RecentsTab: View {
     /// emporte et ce que le menu soulève — sans la croix, comme la carte
     /// soulevée de Safari. La vue elle-même garderait la sienne. iOS seul :
     /// le glisser UIKit qui l'emploie n'existe pas sur le Mac.
-    private func liftImage(of tab: ReadingTab, magnification: CGFloat = 1) -> UIImage? {
+    private func liftImage(of tab: ReadingTab) -> UIImage? {
         let renderer = ImageRenderer(
             content:
-                TabCard(tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true)
-                .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
+                TabCard(
+                    tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in },
+                    isActive: tabIdsInReading.contains(tab.id), showsActive: selection == nil, isLiftImage: true,
+                    picture: picture(of: tab))
+                .frame(width: cardFrames[tab.id]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
-        renderer.scale = displayScale * magnification
+        renderer.scale = displayScale
         return renderer.uiImage
     }
     #endif
 
     /// Le centre, à l'écran, de la vignette d'une carte, là où elle est rangée.
     private func faceCenter(of tab: UUID) -> CGPoint? {
-        guard let frame = cardFrames[.tab(tab)] else { return nil }
+        guard let frame = screenFrame(of: .tab(tab)) else { return nil }
         return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
     }
 
@@ -630,7 +918,7 @@ public struct RecentsTab: View {
         func distance(_ id: UUID) -> CGFloat {
             faceCenter(of: id).map { hypot($0.x - center.x, $0.y - center.y) } ?? .infinity
         }
-        let slots = recents.current.tabs.filter { !$0.isPinned }
+        let slots = shownTabs.filter { !$0.isPinned }
         guard let nearest = slots.min(by: { distance($0.id) < distance($1.id) }), nearest.id != held,
             let place = recents.current.tabs.firstIndex(where: { $0.id == nearest.id })
         else { return }
@@ -723,7 +1011,7 @@ public struct RecentsTab: View {
     private func returnReference(of tab: UUID) {
         // Même revenue à sa case de départ, la carte n'y est pas encore : le
         // titre attend, puis reparaît sur place.
-        guard let origin = dragOrigin, let now = cardFrames[.tab(tab)], !reduceMotion else { return }
+        guard let origin = dragOrigin, let now = screenFrame(of: .tab(tab)), !reduceMotion else { return }
         var instantly = Transaction()
         instantly.disablesAnimations = true
         withTransaction(instantly) {
@@ -765,10 +1053,12 @@ public struct RecentsTab: View {
                     PinnedPill(
                         tab: tab,
                         isSelected: selection.map { $0.contains(tab.id) },
+                        isOutlined: selection == nil && tabIdsInReading.contains(tab.id)
+                            && outlineDestination != tab.id,
                         open: { tapped(tab) }
                     )
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                        cardFrames[.tab(tab.id)] = $0
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: {
+                        cardFrames[tab.id] = $0
                     }
                     .contextMenu { if selection == nil { cardMenu(tab) } }
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
@@ -857,18 +1147,22 @@ public struct RecentsTab: View {
     /// l'animation du système.
     private var floatingButtons: some View {
         HStack {
-            if isRenamingGroup {
-                // Renommer, comme Safari : ✕ à gauche, ✓ à droite.
-                roundBarButton(String(localized: "Annuler"), systemImage: "xmark", action: endRenaming)
+            if isRenamingGroup || isCreatingGroup {
+                // Nommer, comme Safari : ✕ à gauche, ✓ à droite.
+                roundBarButton(
+                    String(localized: "Annuler"), systemImage: "xmark",
+                    action: isCreatingGroup ? cancelCreatingGroup : endRenaming)
                 Spacer()
-                roundBarButton(String(localized: "OK"), systemImage: "checkmark", isProminent: true, action: commitRenaming)
+                roundBarButton(
+                    String(localized: "OK"), systemImage: "checkmark", isProminent: true,
+                    action: isCreatingGroup ? createNamedGroup : commitRenaming)
             } else {
                 if let openDrawer {
                     roundBarButton(String(localized: "Qahal"), systemImage: "line.3.horizontal") { openDrawer() }
                 }
                 Spacer()
                 // **Safari, en sélection** (captures de Gloire, 22 h 45,
-                // 11/12/26) : une capsule « Fermer · Déplacer · … » et un `✓`
+                // 11/12/26) : une capsule « Retirer · Déplacer · … » et un `✓`
                 // plein tout à droite — d'une image à l'autre, sans animation.
                 HStack(spacing: 12) {
                     if let selection {
@@ -917,7 +1211,7 @@ public struct RecentsTab: View {
                 .background { if isProminent { Circle().fill(ONTColors.barButtonInk(theme.mode)) } }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(GlassShape(shape: Circle(), isInteractive: true))
     }
 
@@ -927,13 +1221,14 @@ public struct RecentsTab: View {
     private var browsingButtons: some View {
         HStack(spacing: 0) {
             Button(action: openTabSearch) {
-                Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
+                Label("Rechercher dans les lectures", systemImage: "magnifyingglass")
                     .labelStyle(.iconOnly)
                     .frame(width: barButton.size + 11, height: barButton.size)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(recents.current.tabs.isEmpty)
+            .buttonStyle(.ontPresse)
+            .disabled(shownTabs.isEmpty)
+            .opacity(shownTabs.isEmpty ? 0.4 : 1)
             .accessibilityIdentifier("tab-search-button")
             optionsMenu
                 .accessibilityIdentifier("options-menu")
@@ -941,7 +1236,7 @@ public struct RecentsTab: View {
         .modifier(GlassShape(shape: Capsule(), isInteractive: true))
     }
 
-    /// **En sélection : « Fermer · Déplacer · … »**, la capsule de Safari.
+    /// **En sélection : « Retirer · Déplacer · … »**, la capsule de Safari.
     /// Grisée tant que rien n'est choisi ; ce qu'elle fait porte sur les
     /// cartes choisies.
     private func selectionButtons(_ ids: Set<UUID>) -> some View {
@@ -950,12 +1245,12 @@ public struct RecentsTab: View {
                 close(ids)
                 selection = nil
             } label: {
-                Text("Fermer")
+                Text("Retirer")
                     .padding(.horizontal, spacing.m)
                     .frame(height: barButton.size)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             Menu {
                 moveDestinations(ids)
             } label: {
@@ -969,7 +1264,7 @@ public struct RecentsTab: View {
                 Button(arePinned ? "Désépingler" : "Épingler", systemImage: arePinned ? "pin.slash" : "pin") {
                     ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
                 }
-                Button("Copier les références", systemImage: "link") { copy(ids) }
+                Button("Copier les références", systemImage: "doc.on.doc") { copy(ids) }
             } label: {
                 Label("Options", systemImage: "ellipsis")
                     .labelStyle(.iconOnly)
@@ -1015,31 +1310,38 @@ public struct RecentsTab: View {
     /// le seul endroit de l'iPhone où le faire.
     @ViewBuilder
     private var capsuleMenu: some View {
-        let all = Set(recents.current.tabs.map(\.id))
+        let all = Set(shownTabs.map(\.id))
         Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+        Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: nil) }
             .disabled(all.isEmpty)
         Divider()
-        Menu {
-            Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
-            Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
-        } label: {
-            Label("Trier par", systemImage: "arrow.up.arrow.down")
-        }
-        .disabled(all.count < 2)
-        Button("Copier les références", systemImage: "link") { copy(all) }
+        sortMenu
+        Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
             .disabled(all.isEmpty)
         Divider()
         Button(role: .destructive) {
             closeAll()
         } label: {
             Label {
-                Text("Fermer tous les onglets")
+                Text("Tout retirer")
             } icon: {
                 dangerIcon("xmark")
             }
         }
         .disabled(all.isEmpty)
+    }
+
+    /// Le même tri dans la capsule et dans le menu « … ».
+    private var sortMenu: some View {
+        Menu {
+            Toggle("Dernière ouverture", systemImage: "clock", isOn: isArranged(by: .lastOpened))
+            Toggle("Date d'ajout", systemImage: "calendar", isOn: isArranged(by: .dateAdded))
+            Toggle("Ordre du canon", systemImage: "book", isOn: isArranged(by: .canon))
+            Toggle("Manuel", systemImage: "hand.draw", isOn: isArranged(by: .manual))
+        } label: {
+            Label("Trier par", systemImage: "arrow.up.arrow.down")
+        }
+        .disabled(shownTabs.count < 2)
     }
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
@@ -1048,25 +1350,19 @@ public struct RecentsTab: View {
         // gérer les groupes, sélectionner ; renommer le groupe (hors groupe
         // principal), partager, trier, copier.
         Menu {
-            let all = Set(recents.current.tabs.map(\.id))
+            let all = Set(shownTabs.map(\.id))
             Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-            Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+            Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: nil) }
                 .disabled(all.isEmpty)
             Divider()
             if !recents.current.isMain {
                 Button("Renommer le groupe", systemImage: "pencil") { startRenaming() }
             }
-            ShareLink(item: recents.current.tabs.map(reference).joined(separator: "\n\n")) {
+            ShareLink(item: shownTabs.map(reference).joined(separator: "\n\n")) {
                 Label("Partager", systemImage: "square.and.arrow.up")
             }
             .disabled(all.isEmpty)
-            Menu {
-                Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
-                Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
-            } label: {
-                Label("Trier par", systemImage: "arrow.up.arrow.down")
-            }
-            .disabled(all.count < 2)
+            sortMenu
             Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
                 .disabled(all.isEmpty)
             #if os(macOS)
@@ -1083,7 +1379,7 @@ public struct RecentsTab: View {
                 // (Gloire, deux essais). Une image « d'origine » n'est pas
                 // repeinte.
                 Label {
-                    Text("Fermer tous les onglets")
+                    Text("Tout retirer")
                 } icon: {
                     dangerIcon("xmark")
                 }
@@ -1110,9 +1406,9 @@ public struct RecentsTab: View {
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
         if tab.id != recents.current.activeTabId, tab.chuqqahId == nil {
-            Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
+            Button("En faire la lecture en cours", systemImage: "book.fill") { makeActive(tab) }
         }
-        Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
+        Button("Copier la référence", systemImage: "doc.on.doc") { copy([tab.id]) }
         if tab.isPinned {
             Button("Désépingler", systemImage: "pin.slash") {
                 ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
@@ -1122,17 +1418,19 @@ public struct RecentsTab: View {
                 ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
             }
         }
-        Button("Dupliquer", systemImage: "plus.square.on.square") {
-            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+        if tab.canBeDuplicated {
+            Button("Dupliquer", systemImage: "plus.square.on.square") {
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+            }
         }
-        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
+        Button("Sélectionner des lectures", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
         moveMenu([tab.id])
         Divider()
         Button(role: .destructive) {
             close([tab.id])
         } label: {
             Label {
-                Text("Fermer l'onglet")
+                Text("Retirer la lecture")
             } icon: {
                 dangerIcon("xmark")
             }
@@ -1141,29 +1439,86 @@ public struct RecentsTab: View {
             closeOthers(than: tab)
         } label: {
             Label {
-                Text("Fermer les autres onglets")
+                Text("Retirer les autres lectures")
             } icon: {
                 dangerIcon("xmark.square")
             }
         }
-        .disabled(recents.current.tabs.count < 2)
+        .disabled(shownTabs.count < 2)
     }
 
     #if os(iOS)
+        /// `title` arrive traduit, par `String(localized:)` à l'appel.
+        private func action(
+            _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
+            state: UIMenuElement.State = .off, _ run: @escaping @MainActor () -> Void
+        ) -> UIAction {
+            UIAction(
+                title: title, image: menuSymbol(symbol, attributes: attributes), attributes: attributes, state: state
+            ) { _ in run() }
+        }
+
+        /// **Doré, comme dans les menus de SwiftUI** : ceux-ci prennent la
+        /// teinte de l'app, un `UIMenu` laisse ses icônes blanches, et les deux
+        /// menus de l'écran ne se ressemblaient pas (Gloire, 1/01/27). Ce qui
+        /// retire reste rouge.
+        private func menuSymbol(_ name: String, attributes: UIMenuElement.Attributes = []) -> UIImage? {
+            guard !attributes.contains(.destructive) else { return UIImage(systemName: name) }
+            let accent = UIColor(ONTColors.accent(theme.mode))
+            return UIImage(systemName: name)?.withTintColor(
+                attributes.contains(.disabled) ? accent.withAlphaComponent(0.35) : accent, renderingMode: .alwaysOriginal)
+        }
+
+        /// `capsuleMenu`, pour le bouton de la pastille : toute entrée ajoutée
+        /// à l'un va dans l'autre.
+        private func lensUIMenu() -> UIMenu {
+            let all = Set(shownTabs.map(\.id))
+            let needsCards: UIMenuElement.Attributes = all.isEmpty ? .disabled : []
+            func sort(_ title: String, _ symbol: String, by order: ReadingTabOrder) -> UIAction {
+                let isArranged = isArranged(by: order)
+                return action(
+                    title, symbol, attributes: all.count < 2 ? .disabled : [],
+                    state: isArranged.wrappedValue ? .on : .off
+                ) { isArranged.wrappedValue = true }
+            }
+            return UIMenu(children: [
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        action(String(localized: "Gérer les groupes"), "list.bullet") { isShowingGroups = true },
+                        action(
+                            String(localized: "Sélectionner des lectures"), "checkmark.circle", attributes: needsCards
+                        ) { startSelecting(with: nil) },
+                    ]),
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        UIMenu(
+                            title: String(localized: "Trier par"), image: menuSymbol("arrow.up.arrow.down"),
+                            children: [
+                                sort(String(localized: "Dernière ouverture"), "clock", by: .lastOpened),
+                                sort(String(localized: "Date d'ajout"), "calendar", by: .dateAdded),
+                                sort(String(localized: "Ordre du canon"), "book", by: .canon),
+                                sort(String(localized: "Manuel"), "hand.draw", by: .manual),
+                            ]),
+                        action(String(localized: "Copier les références"), "doc.on.doc", attributes: needsCards) { copy(all) },
+                    ]),
+                UIMenu(
+                    options: .displayInline,
+                    children: [
+                        action(
+                            String(localized: "Tout retirer"), "xmark",
+                            attributes: all.isEmpty ? [.destructive, .disabled] : .destructive
+                        ) { closeAll() }
+                    ]),
+            ])
+        }
+
         /// **Le même menu, pour UIKit** — mêmes entrées, même ordre que
         /// `cardMenu`. Il existe en double parce que le menu et le glisser
         /// d'une carte doivent être deux interactions de la même vue (voir
         /// `CardLift`) ; toute entrée ajoutée à l'un va dans l'autre.
         private func cardUIMenu(_ tab: ReadingTab) -> UIMenu {
-            // `title` arrive traduit, par `String(localized:)` à l'appel.
-            func action(
-                _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
-                _ run: @escaping @MainActor () -> Void
-            ) -> UIAction {
-                UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes) {
-                    _ in run()
-                }
-            }
             let ids: Set<UUID> = [tab.id]
             let groups = recents.tabs.groups.filter { $0.id != recents.current.id }.map { group in
                 UIAction(title: Self.title(of: group)) { _ in
@@ -1190,25 +1545,30 @@ public struct RecentsTab: View {
             let closing = UIMenu(
                 options: .displayInline,
                 children: [
-                    action(String(localized: "Fermer l'onglet"), "xmark", attributes: .destructive) { close([tab.id]) },
-                    action(String(localized: "Fermer les autres onglets"), "xmark.square",
-                        attributes: recents.current.tabs.count < 2 ? [.destructive, .disabled] : .destructive
+                    action(String(localized: "Retirer la lecture"), "xmark", attributes: .destructive) { close([tab.id]) },
+                    action(String(localized: "Retirer les autres lectures"), "xmark.square",
+                        attributes: shownTabs.count < 2 ? [.destructive, .disabled] : .destructive
                     ) {
                         closeOthers(than: tab)
                     },
                 ])
             let reading: [UIMenuElement] =
                 tab.id == recents.current.activeTabId || tab.chuqqahId != nil
-                ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
+                ? [] : [action(String(localized: "En faire la lecture en cours"), "book.fill") { makeActive(tab) }]
+            let duplicating: [UIMenuElement] =
+                tab.canBeDuplicated
+                ? [
+                    action(String(localized: "Dupliquer"), "plus.square.on.square") {
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+                    }
+                ] : []
             return UIMenu(children: reading + [
-                action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
+                action(String(localized: "Copier la référence"), "doc.on.doc") { copy([tab.id]) },
                 pin,
-                action(String(localized: "Dupliquer"), "plus.square.on.square") {
-                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
-                },
-                action(String(localized: "Sélectionner des onglets"), "checkmark.circle") { startSelecting(with: tab.id) },
+            ] + duplicating + [
+                action(String(localized: "Sélectionner des lectures"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
-                    title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
+                    title: String(localized: "Déplacer vers"), image: menuSymbol("arrow.right.square"),
                     children: groups + [newGroup]),
                 closing,
             ])
@@ -1235,7 +1595,7 @@ public struct RecentsTab: View {
         .disabled(ids.isEmpty)
     }
 
-    /// La barre du bas, en sélection : copier, déplacer, fermer.
+    /// La barre du bas, en sélection : copier, déplacer, retirer.
     @ViewBuilder
     private func selectionActions(_ ids: Set<UUID>) -> some View {
         Button("Copier", systemImage: "doc.on.doc") { copy(ids) }
@@ -1247,7 +1607,7 @@ public struct RecentsTab: View {
             selection = nil
         } label: {
             Label {
-                Text("Fermer")
+                Text("Retirer")
             } icon: {
                 dangerIcon("xmark")
             }
@@ -1258,14 +1618,20 @@ public struct RecentsTab: View {
     // MARK: - Les gestes
 
     private func tapped(_ tab: ReadingTab) {
+        // Touchée pendant que sa page se pose encore.
+        adoptTheLandedGroup()
         guard var current = selection else { return enter(.tab(tab.id)) }
         if current.contains(tab.id) { current.remove(tab.id) } else { current.insert(tab.id) }
         selection = current
     }
 
-    /// L'onglet actif de chaque groupe — celui que la Bible reprend quand ce
-    /// groupe est le courant.
-    private var activeTabIds: Set<UUID> { Set(recents.tabs.groups.compactMap { $0.activeTab?.id }) }
+    /// Dans chaque groupe, l'onglet que la Bible reprend et la ḥuqqah en
+    /// lecture.
+    private var tabIdsInReading: Set<UUID> {
+        Set(recents.tabs.groups.flatMap { group in
+            RecentsShelf.allCases.compactMap { $0.tabInReading(of: group)?.id }
+        })
+    }
 
     /// Tous les onglets, groupe après groupe — une sélection les couvre tous.
     private var allTabs: [ReadingTab] { recents.tabs.groups.flatMap(\.tabs) }
@@ -1292,18 +1658,24 @@ public struct RecentsTab: View {
         ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.28)) {
             confirm(ids.count == 1 ? ids.first.flatMap { recents.close($0) } : recents.close(ids))
         }
-        if recents.current.tabs.isEmpty { router.biblePath = [] }
+        leaveTheBibleIfNothingIsOpen()
     }
 
     private func closeOthers(than tab: ReadingTab) {
-        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.closeOthers(than: tab.id)) }
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.closeOthers(than: tab.id, among: Set(shownTabs.map(\.id)))) }
+    }
+
+    private func closeAll() {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
+            confirm(recents.close(Set(shownTabs.map(\.id))))
+        }
+        leaveTheBibleIfNothingIsOpen()
     }
 
     /// La Bible revient au sommaire : une lecture restée affichée sans onglet
     /// n'en recréait pas.
-    private func closeAll() {
-        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.closeAll()) }
-        router.biblePath = []
+    private func leaveTheBibleIfNothingIsOpen() {
+        if !recents.current.tabs.contains(where: RecentsShelf.corpus.holds) { router.biblePath = [] }
     }
 
     private func confirm(_ removal: ReadingTabsRemoval?) {
@@ -1314,14 +1686,24 @@ public struct RecentsTab: View {
                 // Fermer le dernier onglet avait vidé la Bible : elle reprend
                 // celui qui revient.
                 guard router.biblePath.isEmpty, let active = recents.current.activeTab else { return }
-                router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
+                router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse, depth: active.depth)
             })
     }
 
-    private func arrange(_ order: ReadingTabOrder) {
-        let rank = Dictionary(
+    /// La coche dit le tri que le groupe garde ; en choisir un autre la déplace.
+    private func isArranged(by order: ReadingTabOrder) -> Binding<Bool> {
+        Binding {
+            recents.current.order == order
+        } set: { _ in
+            ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) {
+                recents.arrange(by: order)
+            }
+        }
+    }
+
+    private func rankTheBooks() {
+        recents.bookRank = Dictionary(
             reading.allBooks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) { recents.arrange(by: order, bookRank: rank) }
     }
 
     /// **Copier, c'est copier une référence qui se relit ailleurs** : le nom du
@@ -1339,22 +1721,29 @@ public struct RecentsTab: View {
     private func shortReference(_ tab: ReadingTab) -> String {
         if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
-        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let locator = verse(of: tab).map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
             Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
-        return "\(name) \(locator)"
+        return isIntroduction(tab) ? name : "\(name) \(locator)"
+    }
+
+    /// Une introduction n'a pas de versets : sa place ne s'écrit pas.
+    private func verse(of tab: ReadingTab) -> Int? { isIntroduction(tab) ? nil : tab.verse }
+
+    private func isIntroduction(_ tab: ReadingTab) -> Bool {
+        reading.isIntroduction(book: tab.bookId, unit: tab.chapterId)
     }
 
     private func reference(_ tab: ReadingTab) -> String {
         if tab.chuqqahId != nil { return shortReference(tab) }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
-        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let locator = verse(of: tab).map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
             Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
-        let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: tab.verse.map { "\($0)" })
-        return Partage.avecLien("\(name) \(locator)", link)
+        let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: verse(of: tab).map { "\($0)" })
+        return Partage.avecLien(isIntroduction(tab) ? name : "\(name) \(locator)", link)
     }
 
     /// **Entrer dans une carte** : sa vignette grandit jusqu'à l'écran, et la
@@ -1364,11 +1753,18 @@ public struct RecentsTab: View {
         guard !reduceMotion else { return land(card) }
         #if os(iOS)
             openingStage.open(
-                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background,
-                accent: ONTColors.accent(theme.mode)
-            ) { land(card) }
+                openingContent(of: card), from: openingOrigin(of: card), background: theme.background
+            ) { arrival in
+                // Le sommaire d'un onglet neuf n'a rien à rejoindre.
+                if card == .new { arrival.settled() } else { router.coveredArrival = arrival }
+                // Cachée, la pile n'a pas à glisser : sa poussée défaisait la
+                // position visée.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { land(card) }
+            }
         #else
-            guard cardFrames[card] != nil else { return land(card) }
+            guard screenFrame(of: card) != nil else { return land(card) }
             opening = (card, false)
             Task { @MainActor in
                 // Un tour pour que la surface soit posée sur la carte avant de
@@ -1386,18 +1782,96 @@ public struct RecentsTab: View {
     }
 
     #if os(iOS)
-        private func openingFace(of card: CardID) -> UIImage? {
-            guard case .tab(let id) = card, let tab = recents.current.tabs.first(where: { $0.id == id }) else {
-                return nil
+        private func openingContent(of card: CardID) -> OpeningContent {
+            switch card {
+            case .tab(let id): .page(pictures.fullSize(id))
+            case .new: .newTab(accent: UIColor(ONTColors.accent(theme.mode)))
             }
-            // Peinte pour la taille de l'écran : à celle de la carte, le texte
-            // grandirait flou.
-            return liftImage(of: tab, magnification: 2)
+        }
+
+        /// Ce qui change l'image d'une carte : son passage, sa place, et tout
+        /// ce qui règle l'aspect d'une page.
+        private func pictureSubject(of tab: ReadingTab) -> String {
+            "\(tab.bookId)|\(tab.chapterId)|\(tab.verse ?? 0)|\(tab.depth ?? -1)|\(pageLook)"
+        }
+
+        private var pageLook: String {
+            var preferences = reading.preferences
+            // Sans effet sur la page, et son ordre change à chaque lancement.
+            preferences.haptiques = []
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let settings = (try? encoder.encode(preferences)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+            return "\(PagePhotographer.edition)|\(environment.dynamicTypeSize)|\(environment.colorScheme)|\(reading.corpusRevision)|\(build)|\(settings)"
+        }
+
+        private struct WantedPictures: Equatable {
+            let tabs: [UUID]
+            let subjects: [String]
+            /// Redresser le téléphone reprend les photos qui attendaient.
+            let isUpright: Bool
+        }
+
+        private var wantedPictures: WantedPictures {
+            let tabs = picturedTabs
+            return WantedPictures(
+                tabs: tabs.map(\.id), subjects: tabs.map(pictureSubject),
+                isUpright: environment.verticalSizeClass != .compact)
+        }
+
+        /// Celles qu'on regarde d'abord, puis le reste du groupe, puis **les
+        /// groupes voisins** : on y arrive en glissant, leurs cartes doivent
+        /// déjà être là (#1305).
+        private var picturedTabs: [ReadingTab] {
+            let groups = recents.tabs.groups
+            let here = currentIndex
+            let beside = [here + 1, here - 1].filter(groups.indices.contains).flatMap { groups[$0].tabs }
+            return shownTabs + recents.current.tabs.filter { !shelf.holds($0) } + beside
+        }
+
+        /// **Met les cartes à jour**, l'une après l'autre et jamais pendant un
+        /// mouvement : une page coûte quelques images.
+        private func takePictures() async {
+            pictures.forget(allBut: Set(recents.tabs.groups.flatMap(\.tabs).map(\.id)))
+            let tabs = picturedTabs
+            await pictures.load(tabs.map(\.id))
+            let stale = tabs.filter { !pictures.isCurrent($0.id, subject: pictureSubject(of: $0)) }
+            guard !stale.isEmpty else { return }
+            // Ce qui a mené ici finit d'abord de bouger.
+            try? await Task.sleep(for: .milliseconds(250))
+            for tab in stale {
+                while openingStage.isRunning || dragging != nil || pager.isMoving, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(120))
+                }
+                guard !Task.isCancelled, let window = openingStage.anchor?.window else { return }
+                let arrival = CoveredArrival()
+                let picture = await PagePhotographer.picture(
+                    of: photographedPage(tab, arrival: arrival)
+                        .environment(\.self, environment)
+                        .environment(Router()),
+                    arrival: arrival, paper: theme.background, in: window)
+                guard !Task.isCancelled else { return }
+                if let picture { pictures.keep(picture, for: tab.id, subject: pictureSubject(of: tab)) }
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+        }
+
+        @ViewBuilder
+        private func photographedPage(_ tab: ReadingTab, arrival: CoveredArrival) -> some View {
+            if let id = tab.chuqqahId {
+                PhotographedChuqqahPage(id: id, block: tab.verse, arrival: arrival)
+            } else if let chapter = reading.chapter(book: tab.bookId, id: tab.chapterId) {
+                // Comme la page (`ChapterSwipe`) : le texte ne se renverse pas
+                // avec une interface hébraïque.
+                ChapterView(chapter: chapter, photographed: (tab.verse, tab.depth, arrival))
+                    .environment(\.layoutDirection, .leftToRight)
+            }
         }
 
         /// La vignette seule : le cadre d'une carte compte aussi son titre.
         private func openingOrigin(of card: CardID) -> CGRect? {
-            cardFrames[card].map {
+            screenFrame(of: card).map {
                 CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.width / TabCard.pageRatio)
             }
         }
@@ -1429,7 +1903,8 @@ public struct RecentsTab: View {
             router.biblePath.contains(where: { if case .chapter = $0 { true } else { false } }),
             let position = reading.position
         else { return }
-        recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+        recents.follow(
+            bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
     }
 
     /// **La lecture suit le groupe courant** : en changer, c'est reprendre son
@@ -1440,7 +1915,7 @@ public struct RecentsTab: View {
             router.prepareContents()
             return
         }
-        router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
+        router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse, depth: active.depth)
     }
 
     /// **Mettre une carte en lecture** sans l'ouvrir : elle devient l'onglet
@@ -1467,7 +1942,9 @@ public struct RecentsTab: View {
             recents.activate(id)
             // Une carte porte son verset : il s'allume à l'arrivée, comme une
             // recherche (Gloire, 11 décembre 2026).
-            router.openWithSpotlight(book: tab.bookId, chapter: tab.chapterId, verse: tab.verse)
+            router.resume(book: tab.bookId, chapter: tab.chapterId, place: tab.verse, depth: tab.depth)
+        case .new where shelf == .chuqqot:
+            router.openChuqqotList()
         case .new:
             // Un onglet neuf part du sommaire : le prochain passage ouvert
             // le remplit (voir `Router.opensInNewTab`).
@@ -1480,7 +1957,7 @@ public struct RecentsTab: View {
     #if os(macOS)
     @ViewBuilder
     private var openingSurface: some View {
-        if let opening, let from = cardFrames[opening.card] {
+        if let opening, let from = screenFrame(of: opening.card) {
             GeometryReader { screen in
                 let full = screen.frame(in: .global)
                 let target = opening.isCovering ? full : from
@@ -1498,13 +1975,13 @@ public struct RecentsTab: View {
     /// Le groupe principal porte un nom traduit ; les autres, celui qu'on leur
     /// a donné.
     static func title(of group: ReadingTabGroup) -> String {
-        group.isMain ? String(localized: "Récents") : group.name
+        group.isMain ? String(localized: "Lectures") : group.name
     }
 }
 
 /// Une carte : le livre comme dans la recherche, l'adresse, et le début du
 /// verset où l'on en est — de quoi reconnaître un passage sans l'ouvrir.
-private struct TabCard: View {
+struct TabCard: View {
     let tab: ReadingTab
     /// `nil` hors de la sélection ; sinon, si cette carte en fait partie.
     let isSelected: Bool?
@@ -1515,7 +1992,7 @@ private struct TabCard: View {
     /// Le titre revient d'ailleurs — de l'ancienne place d'une carte qu'on
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
-    /// **L'onglet que la Bible reprend** : sa référence passe en or et en gras,
+    /// **L'onglet que la Bible reprend, ou la ḥuqqah en lecture** : sa référence passe en or et en gras,
     /// sous un livre plein, et la vignette porte un liseré doré de 2 pt.
     /// Le liseré, retiré le 11 décembre, revient fin le 16, avec le titre
     /// doré : les deux choix de Gloire, au sélecteur.
@@ -1524,6 +2001,8 @@ private struct TabCard: View {
     /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
     /// comme si on venait de la choisir.
     var showsActive = true
+    /// Le liseré glisse encore vers elle, dessiné par la page.
+    var isOutlineArriving = false
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1532,6 +2011,8 @@ private struct TabCard: View {
     /// a les siennes.
     var isHeld = false
     var isReferenceHidden = false
+    /// La photo de la page ; `nil` tant qu'elle n'est pas prise, et sur le Mac.
+    var picture: Image?
 
     @Environment(ReadingModel.self) private var model
     @Environment(ChuqqotModel.self) private var chuqqot
@@ -1546,6 +2027,7 @@ private struct TabCard: View {
     static let minimumWidth: CGFloat = 150
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Le déplacement du doigt vers la gauche, pendant un glissement.
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var swipe: CGFloat = 0
     @State private var width: CGFloat = 0
     /// Au-delà du seuil, lâcher ferme : on le sent passer, comme dans Safari.
@@ -1573,8 +2055,11 @@ private struct TabCard: View {
     /// L'onglet actif, repère montré.
     private var isMarkedActive: Bool { isActive && showsActive }
 
-
     @Environment(\.ontReceivedFrench) private var receivedFrench
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// **Aux grandes tailles, l'adresse passe sous le nom** : côte à côte,
+    /// elle ne laissait du livre que « Gen… » (#1304).
+    private var isReferenceStacked: Bool { typeSize >= .xxxLarge }
     /// Le rond de la croix, qui suit la taille du texte.
     @ScaledMetric(relativeTo: .caption) private var closeDiameter: CGFloat = 28
 
@@ -1610,7 +2095,8 @@ private struct TabCard: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scaleEffect(isLifted ? 1.05 : 1)
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
-        .offset(x: swipe)
+        // `offset` suit le sens de lecture, le doigt non.
+        .offset(x: layoutDirection == .rightToLeft ? -swipe : swipe)
         .sensoryFeedback(.impact(weight: .medium), trigger: isPastThreshold) { _, now in now }
         #if os(iOS)
             .gesture(swipeToClose)
@@ -1618,37 +2104,30 @@ private struct TabCard: View {
     }
 
     /// Le nom du livre selon le registre et l'adresse, sur une ligne — le nom
-    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
+    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais. Aux grandes
+    /// tailles, sur deux lignes (`isReferenceStacked`).
     private var reference: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: tab.chuqqahId != nil ? "books.vertical" : isMarkedActive ? "book.fill" : "book")
-                .font(ONTUI.caption)
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .accessibilityHidden(true)
-            if let id = tab.chuqqahId {
-                Text(chuqqot.title(id) ?? id)
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
+        let layout = isReferenceStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
+                    .font(ONTUI.caption)
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                    .accessibilityHidden(true)
+                referenceName
                     .truncationMode(.tail)
-            } else if let book = model.outline(tab.bookId) {
-                Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
-                    // **En Jost, l'exception voulue** à l'hébreu en Literata
-                    // italique : Gloire, 16 décembre 2026, « remets en Jost
-                    // dans la tab Récents les noms des livres ». Une carte se
-                    // repère, elle ne se lit pas. La Jost complétée, depuis le
-                    // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                Text(tab.bookId).lineLimit(1)
+                    .minimumScaleFactor(isReferenceStacked ? 0.5 : 1)
+                    .accessibilityIdentifier("tab-card-name")
             }
-            if tab.chuqqahId == nil {
+            if tab.chuqqahId == nil, !locator.isEmpty {
                 Text(locator)
                     .monospacedDigit()
                     .foregroundStyle(ONTColors.accent(theme.mode))
                     .fixedSize()
                     .layoutPriority(1)
+                    .accessibilityIdentifier("tab-card-locator")
             }
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
@@ -1657,6 +2136,26 @@ private struct TabCard: View {
         .foregroundStyle(isMarkedActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
+    }
+
+    @ViewBuilder
+    private var referenceName: some View {
+        if let id = tab.chuqqahId {
+            Text(chuqqot.title(id) ?? id)
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(isReferenceStacked ? 2 : 1)
+        } else if let book = model.outline(tab.bookId) {
+            Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
+                // **En Jost, l'exception voulue** à l'hébreu en Literata
+                // italique : Gloire, 16 décembre 2026, « remets en Jost
+                // dans la tab Récents les noms des livres ». Une carte se
+                // repère, elle ne se lit pas. La Jost complétée, depuis le
+                // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(1)
+        } else {
+            Text(tab.bookId).lineLimit(1)
+        }
     }
 
     /// **La vignette : la page en miniature**, comme celles de Safari — le
@@ -1668,31 +2167,7 @@ private struct TabCard: View {
             Color.clear
                 .aspectRatio(Self.pageRatio, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: spacing.s) {
-                        if let book = model.outline(tab.bookId),
-                            let second = Registre.subtitle(
-                                ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose,
-                                receivedFrench: receivedFrench)
-                        {
-                            Text(second)
-                                .font(ONTUI.nom(.legende, hebreu: Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                // En sélection, la coche flotte dans le coin :
-                                // la ligne du haut lui laisse sa place.
-                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
-                        }
-                        if tab.chuqqahId != nil {
-                            Text(verbatim: "Ḥuqqah")
-                                .font(ONTUI.nom(.legende, hebreu: true))
-                                .foregroundStyle(.tertiary)
-                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
-                        }
-                        page
-                            .font(ONTUI.vignette)
-                            .foregroundStyle(theme.ink.opacity(0.85))
-                    }
-                    .padding(spacing.m)
+                    pageFace
                 }
                 .background(theme.background)
                 .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
@@ -1700,18 +2175,24 @@ private struct TabCard: View {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 3)
                 }
+                .overlay {
+                    ReadingOutline(shape: RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous))
+                        .opacity(isMarkedActive && !isOutlineArriving ? 1 : 0)
+                        .animation(nil, value: isOutlineArriving)
+                }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse(dans: .rect(cornerRadius: ONTRadius.card, style: .continuous)))
         // **« Sélectionné » sur la face, le bouton qu'on touche** : posé sur
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
+        .accessibilityLabel(Text(verbatim: excerpt))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .accessibilityValue(isMarkedActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
-        .accessibilityAction(named: Text("Fermer l'onglet"), close)
+        .accessibilityAction(named: Text("Retirer la lecture"), close)
     }
 
     /// Largeur sur hauteur — celle des vignettes de Safari, relevée sur la
@@ -1726,6 +2207,49 @@ private struct TabCard: View {
     static let liftedShapes: ContentShapeKinds = [.dragPreview]
     #endif
 
+    /// La page elle-même, en petit (#1274) : sa photo, prise là où l'on
+    /// lisait. Le Mac garde sa page composée.
+    @ViewBuilder
+    private var pageFace: some View {
+        #if os(iOS)
+            if let picture {
+                picture.resizable().interpolation(.high).scaledToFill()
+                    .transition(.opacity)
+            }
+        #else
+            composedPage
+        #endif
+    }
+
+    #if os(macOS)
+    private var composedPage: some View {
+        VStack(alignment: .leading, spacing: spacing.s) {
+            if let book = model.outline(tab.bookId),
+                let second = Registre.subtitle(
+                    ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose,
+                    receivedFrench: receivedFrench)
+            {
+                Text(second)
+                    .font(ONTUI.nom(.legende, hebreu: Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    // En sélection, la coche flotte dans le coin :
+                    // la ligne du haut lui laisse sa place.
+                    .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+            }
+            if tab.chuqqahId != nil {
+                Text(verbatim: "Ḥuqqah")
+                    .font(ONTUI.nom(.legende, hebreu: true))
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+            }
+            page
+                .font(ONTUI.vignette)
+                .foregroundStyle(theme.ink.opacity(0.85))
+        }
+        .padding(spacing.m)
+    }
+
     /// Les versets de la page, à partir du verset de l'onglet — assez pour
     /// remplir la vignette, qui coupe le reste.
     private var page: Text {
@@ -1738,6 +2262,7 @@ private struct TabCard: View {
                 + Text(verbatim: verse.nodes.plainText() + " ")
         }
     }
+    #endif
 
     #if os(iOS)
         private var swipeToClose: LeftSwipe {
@@ -1807,13 +2332,30 @@ private struct TabCard: View {
 
     private var locator: String {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        guard !model.isIntroduction(book: tab.bookId, unit: tab.chapterId) else { return "" }
         return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
     }
 
+    /// Ce que la voix lit d'une carte : sa page n'est qu'une image.
     private var excerpt: String {
+        if let id = tab.chuqqahId { return chuqqot.excerpt(id, from: tab.verse ?? 0) }
         guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return "" }
         let verse = chapter.verses.first { $0.n == tab.verse } ?? chapter.verses.first
         return verse?.nodes.plainText() ?? chapter.title
+    }
+}
+
+/// **Le liseré de la lecture en cours.** Une lueur dorée l'accompagne : le
+/// relief d'un objet qui se déplace, plutôt que d'un trait qui saute.
+private struct ReadingOutline<Outline: InsettableShape>: View {
+    @Environment(\.ontTheme) private var theme
+    let shape: Outline
+
+    var body: some View {
+        shape
+            .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
+            .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
+            .allowsHitTesting(false)
     }
 }
 
@@ -1822,6 +2364,8 @@ private struct TabCard: View {
 private struct PinnedPill: View {
     let tab: ReadingTab
     let isSelected: Bool?
+    /// La lecture en cours.
+    let isOutlined: Bool
     let open: () -> Void
 
     @Environment(ReadingModel.self) private var model
@@ -1830,9 +2374,7 @@ private struct PinnedPill: View {
     private var spacing = ONTSpacing()
     @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
 
-    /// Un liseré pour les cartes choisies, en sélection — et rien d'autre :
-    /// l'onglet actif portait un liseré doré, retiré à la demande de Gloire
-    /// (11 décembre 2026), comme Safari qui n'en met pas.
+    /// Un liseré pour les cartes choisies, en sélection.
     private var outline: Color {
         isSelected == true ? ONTColors.accent(theme.mode) : .clear
     }
@@ -1842,15 +2384,15 @@ private struct PinnedPill: View {
             // **La capsule de Safari : pleine, à contre-thème**, le nom en
             // demi-gras, l'épingle dans un rond à droite. L'encre devient le
             // fond et le fond l'encre : sombre sur parchemin, claire la nuit.
+            // **Aucun doré dessus** : sur le crème de la nuit, l'adresse ne se
+            // lisait plus.
             HStack(spacing: spacing.s) {
                 Image(systemName: tab.chuqqahId == nil ? "book.closed.fill" : "books.vertical.fill")
                     .font(ONTUI.caption)
-                    .foregroundStyle(ONTColors.accent(theme.mode))
                 Text(name).lineLimit(1)
-                if tab.chuqqahId == nil {
+                if tab.chuqqahId == nil, !locator.isEmpty {
                     Text(locator)
                         .monospacedDigit()
-                        .foregroundStyle(ONTColors.accent(theme.mode))
                 }
                 Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
                     .font(ONTUI.caption2.weight(.bold))
@@ -1864,9 +2406,10 @@ private struct PinnedPill: View {
             .padding(.vertical, spacing.xs)
             .background(Capsule().fill(theme.ink))
             .overlay(Capsule().strokeBorder(outline, lineWidth: 2))
+            .overlay { if isOutlined { ReadingOutline(shape: Capsule()).transition(.identity) } }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse(dans: .capsule))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 
@@ -1878,6 +2421,7 @@ private struct PinnedPill: View {
 
     private var locator: String {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        guard !model.isIntroduction(book: tab.bookId, unit: tab.chapterId) else { return "" }
         return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
     }
 }
@@ -1893,6 +2437,10 @@ private final class DragBox {
     /// Le défilement et le cadre à l'écran de chaque page de groupe.
     var scrolls: [UUID: ScrollGeometry] = [:]
     var viewports: [UUID: CGRect] = [:]
+    /// Où commence chaque page à l'écran, défilée comme elle l'est.
+    var pageOrigins: [UUID: CGPoint] = [:]
+    /// Où était la rangée des groupes quand le doigt l'a prise.
+    var swipeOrigin: Double = 0
     /// La boucle de l'autoscroll, s'il tourne.
     var autoscroll: Task<Void, Never>?
 
@@ -1933,6 +2481,8 @@ private final class DragBox {
         let image: @MainActor () -> UIImage?
         /// Le menu de la carte ; `nil` quand elle n'en a pas — en sélection.
         let menu: @MainActor () -> UIMenu?
+        /// Le menu a soulevé la vignette, ou l'a reposée.
+        let menuRaised: @MainActor (Bool) -> Void
         /// La carte se soulève ; le doigt est là, à l'écran. **Au soulèvement,
         /// pas au départ du glisser** : le système ne déclare celui-ci
         /// commencé qu'après un bon bout de chemin — une centaine de points
@@ -2029,6 +2579,21 @@ private final class DragBox {
                 dismissalPreviewForItemWithIdentifier identifier: any NSCopying
             ) -> UITargetedPreview? {
                 menuPreview(of: interaction.view)
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                host.menuRaised(true)
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                guard let animator else { return host.menuRaised(false) }
+                animator.addCompletion { [weak self] in self?.host.menuRaised(false) }
             }
 
             private func menuPreview(of view: UIView?) -> UITargetedPreview? {
@@ -2292,7 +2857,7 @@ private struct GroupsList: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.ontLigne)
                     .disabled(isEditing)
                     .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
                     .moveDisabled(group.isMain)
@@ -2312,6 +2877,11 @@ private struct GroupsList: View {
                             // 16/12/26) — celui des entrées destructives des
                             // menus.
                             .tint(.red)
+                            // À côté, « Renommer », en gris : la liste de
+                            // Safari (capture de Gloire, 1/01/27). Son gris
+                            // foncé : sur `.gray`, le blanc se lit mal.
+                            Button("Renommer", systemImage: "pencil") { startRenaming(group) }
+                                .tint(Color(white: 0.29))
                         }
                     }
                 }
@@ -2331,7 +2901,7 @@ private struct GroupsList: View {
                         takesOpenTabs = true
                         isNaming = true
                     } label: {
-                        newGroupLabel(Text("Nouveau groupe avec les onglets ouverts"))
+                        newGroupLabel(Text("Nouveau groupe avec ces lectures"))
                     }
                     .disabled(recents.current.tabs.isEmpty)
                 }
@@ -2382,7 +2952,7 @@ private struct GroupsList: View {
                 }
                 Button("Annuler", role: .cancel) { name = "" }
             }
-            .navigationTitle("Groupes d'onglets")
+            .navigationTitle("Groupes")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -2418,6 +2988,11 @@ private struct GroupsList: View {
 }
 
 extension GroupsList {
+    private func startRenaming(_ group: ReadingTabGroup) {
+        newName = group.name
+        renaming = group
+    }
+
     private func delete(_ group: ReadingTabGroup) {
         ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
             guard let removal = recents.delete(group: group.id) else { return }
@@ -2439,14 +3014,11 @@ extension GroupsList {
             Label("Partager", systemImage: "square.and.arrow.up")
         }
         .disabled(group.tabs.isEmpty)
-        Button("Copier les références", systemImage: "link") { ONTPressePapier.poser(text) }
+        Button("Copier les références", systemImage: "doc.on.doc") { ONTPressePapier.poser(text) }
             .disabled(group.tabs.isEmpty)
         if !group.isMain {
             Divider()
-            Button("Renommer", systemImage: "pencil") {
-                newName = group.name
-                renaming = group
-            }
+            Button("Renommer", systemImage: "pencil") { startRenaming(group) }
             Button(role: .destructive) {
                 delete(group)
             } label: {
@@ -2488,6 +3060,7 @@ extension GroupsList {
 
 /// La carte « + » : un onglet neuf, qui part du sommaire de la Bible.
 private struct NewTabCard: View {
+    let shelf: RecentsShelf
     let open: () -> Void
     @Environment(\.ontTheme) private var theme
 
@@ -2508,8 +3081,8 @@ private struct NewTabCard: View {
                 )
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Nouvel onglet"))
+        .buttonStyle(.ontPresse(dans: .rect(cornerRadius: ONTRadius.card, style: .continuous)))
+        .accessibilityLabel(shelf == .corpus ? Text("Nouvelle lecture") : Text("Choisir une ḥuqqah"))
         .accessibilityIdentifier("new-tab-card")
     }
 }
@@ -2577,7 +3150,7 @@ private struct NewTabCard: View {
     }
 
     /// Un glissement qui sait depuis quand le doigt est posé.
-    private final class QuickPan: UIPanGestureRecognizer {
+    final class QuickPan: UIPanGestureRecognizer {
         private var touchedAt: TimeInterval?
 
         /// Le doigt est là depuis plus de 0,25 s : c'est un appui, plus un

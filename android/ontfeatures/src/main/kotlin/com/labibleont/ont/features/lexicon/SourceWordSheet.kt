@@ -87,9 +87,10 @@ public fun SourceWordSheet(
             )
             CorpsDeLaFiche.Illisible -> Explanation(stringResource(R.string.entry_not_on_device), ONTColors.ink(theme))
             is CorpsDeLaFiche.Lu -> {
+                if (!showsTitle) LexiconBodyGap(read.blocs)
                 if (read.blocs.isEmpty()) Explanation(stringResource(R.string.entry_without_definition), ONTColors.inkSoft(theme))
                 for (block in read.blocs) {
-                    BlocDeFiche(bloc = block, typo = typography, preferences = preferences, titresPleins = true)
+                    BlocDeFiche(bloc = block.inAppLanguage(), typo = typography, preferences = preferences)
                 }
             }
         }

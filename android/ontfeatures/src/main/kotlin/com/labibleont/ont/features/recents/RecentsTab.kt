@@ -1,5 +1,18 @@
 package com.labibleont.ont.features.recents
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.togetherWith
@@ -7,6 +20,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.ColumnScope
 import android.content.ClipData
@@ -28,7 +46,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -58,7 +75,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +101,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.PushPin
@@ -146,9 +165,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.boundsInRoot
@@ -158,6 +179,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -172,43 +194,58 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
+import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.chuqqot.excerpt
+import com.labibleont.ont.features.chuqqot.titreBrut
+import com.labibleont.ont.features.reading.READING_LINE_SHARE
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
+import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.reader.GroupPaging
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingFont
+import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
 import com.labibleont.ont.kit.reader.ReadingTabOrder
+import com.labibleont.ont.kit.reader.RecentsShelf
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /*
@@ -225,7 +262,25 @@ import kotlinx.coroutines.launch
  * lisent et écrivent le même état.
  */
 @Stable
-public class RecentsUi {
+public class RecentsUi(
+    initialShelf: RecentsShelf = RecentsShelf.CORPUS,
+    private val keepShelf: (RecentsShelf) -> Unit = {},
+) {
+    private var chosenShelf by mutableStateOf(initialShelf)
+
+    /**
+     * Le côté montré : corpus ou ḥuqqot. En changer vide la sélection, qui
+     * garderait sinon des cartes qu'on ne voit plus.
+     */
+    public var shelf: RecentsShelf
+        get() = chosenShelf
+        set(value) {
+            if (value == chosenShelf) return
+            chosenShelf = value
+            keepShelf(value)
+            if (selection != null) selection = emptySet()
+        }
+
     /** `null` hors sélection ; sinon les onglets choisis — **de tous les groupes**. */
     public var selection: Set<String>? by mutableStateOf(null)
     public var renaming: Boolean by mutableStateOf(false)
@@ -242,6 +297,25 @@ public class RecentsUi {
     public var floatingBarHeight: Int by mutableIntStateOf(0)
         internal set
 
+    /** La page « Nouveau groupe » est à l'écran et attend son nom (#1311). */
+    public var creatingGroup: Boolean by mutableStateOf(false)
+        internal set
+
+    /**
+     * Où l'on était dans chaque grille, par groupe et par côté : revenir à un
+     * groupe le rouvre à sa place, pour la séance (iOS #1323).
+     */
+    private val grids = HashMap<Pair<String, RecentsShelf>, GridMemory>()
+
+    internal fun gridMemory(groupId: String, shelf: RecentsShelf): GridMemory =
+        grids.getOrPut(groupId to shelf) { GridMemory() }
+
+    /** L'image de la carte qu'on vient d'ouvrir, tant que sa page n'est pas posée. */
+    public var cover: ArrivalCover? by mutableStateOf(null)
+
+    /** Où commence la page de lecture, sous sa barre — relevé par l'app. */
+    public var readingTop: Float? = null
+
     public fun closeTabSearch() {
         searchingTabs = false
         tabQuery = ""
@@ -254,7 +328,20 @@ public class RecentsUi {
 }
 
 @Composable
-public fun rememberRecentsUi(): RecentsUi = remember { RecentsUi() }
+public fun rememberRecentsUi(): RecentsUi {
+    val context = LocalContext.current
+    return remember {
+        val kept = context.getSharedPreferences("recents", Context.MODE_PRIVATE)
+        val shelf = RecentsShelf.entries.firstOrNull { it.name == kept.getString("shelf", null) } ?: RecentsShelf.CORPUS
+        RecentsUi(shelf) { kept.edit().putString("shelf", it.name).apply() }
+    }
+}
+
+/** Les cartes du groupe courant que le sélecteur montre : les gestes « sur toutes » ne touchent qu'elles. */
+private fun RecentsUi.shown(model: RecentsModel): List<ReadingTab> = model.current.tabs.filter(shelf::holds)
+
+/** La Bible revient au sommaire quand plus aucune carte du corpus n'est ouverte. */
+private fun RecentsModel.hasNoCorpusTab(): Boolean = current.tabs.none(RecentsShelf.CORPUS::holds)
 
 /**
  * **Le titre de Récents dans la grande barre repliable** (refonte #788) : le nom
@@ -266,6 +353,8 @@ public fun rememberRecentsUi(): RecentsUi = remember { RecentsUi() }
  */
 @Composable
 public fun RecentsBarTitle(ui: RecentsUi, model: RecentsModel) {
+    // La page qu'on nomme porte son propre titre.
+    if (ui.creatingGroup) return
     val groupe = model.current
     if (ui.renaming) {
         val focus = remember { FocusRequester() }
@@ -322,6 +411,7 @@ internal fun titreDe(groupe: ReadingTabGroup): String =
 /** Ce que les actions ont besoin de savoir du reste de l'app. */
 public class RecentsContexte(
     public val livreDe: (String) -> BookOutline?,
+    public val chuqqahDe: (String) -> Chuqqah?,
     public val francaisRecu: Boolean,
     /** Le rang canonique des livres, pour « Trier par › Ordre du canon ». */
     public val rangDesLivres: () -> Map<String, Int>,
@@ -333,11 +423,22 @@ public class RecentsContexte(
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
 private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
-    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
-    val nom = ctx.livreDe(tab.bookId)?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
-    val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(tab.verse))
-    return Partage.avecLien("$nom $adresse", lien)
+    // Une ḥuqqah n'a ni adresse ni lien : son titre.
+    tab.chuqqahId?.let { return ctx.titleOfChuqqah(it) }
+    val livre = ctx.livreDe(tab.bookId)
+    val nom = livre?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
+    val verse = tab.verse.takeUnless { livre?.isIntroduction(tab.chapterId) == true }
+    val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(verse))
+    return Partage.avecLien(listOf(nom, locator(tab, livre)).filter { it.isNotEmpty() }.joinToString(" "), lien)
+}
+
+private fun RecentsContexte.titleOfChuqqah(id: String): String = chuqqahDe(id)?.let { titreBrut(it.title) } ?: id
+
+/** « 7 : 17 ». Vide pour une introduction, dont la place ne s'écrit pas. */
+internal fun locator(tab: ReadingTab, livre: BookOutline?): String {
+    if (livre?.isIntroduction(tab.chapterId) == true) return ""
+    val unit = tab.chapterId.removePrefix("${tab.bookId}-")
+    return tab.verse?.let { ReferenceStyle.chapterVerse(unit, it.toString()) } ?: unit
 }
 
 private fun copier(context: Context, texte: String) {
@@ -430,7 +531,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                         onClick = {
                             model.close(selection)
                             ui.selection = null
-                            if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+                            if (model.hasNoCorpusTab()) onRemiseAuSommaire()
                         },
                         enabled = !vide,
                     ) { Text(stringResource(R.string.close), color = encre.copy(alpha = if (vide) 0.35f else 1f)) }
@@ -475,7 +576,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     // La loupe : « Rechercher dans les onglets » (R4). Rien à
                     // chercher dans un groupe vide.
                     val chercher = stringResource(R.string.search_in_tabs)
-                    val vide = model.current.tabs.isEmpty()
+                    val vide = ui.shown(model).isEmpty()
                     Box(
                         Modifier
                             .size(width = 52.dp, height = 44.dp)
@@ -507,7 +608,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
 @Composable
 private fun MenuOptions(ouvert: Boolean, fermer: () -> Unit, ui: RecentsUi, model: RecentsModel, ctx: RecentsContexte) {
     val contexte = LocalContext.current
-    val tous = model.current.tabs
+    val tous = ui.shown(model)
     var tri by remember { mutableStateOf(false) }
     DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
         DropdownMenuItem(
@@ -553,16 +654,29 @@ private fun MenuOptions(ouvert: Boolean, fermer: () -> Unit, ui: RecentsUi, mode
         )
     }
     // « Trier par › » : le sous-menu d'iOS, en second menu sur Android.
-    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.canon_order)) },
-            leadingIcon = { Icon(Icons.Outlined.Book, null) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.opening_order)) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
-        )
+    MenuTri(ouvert && tri, model) { tri = false; fermer() }
+}
+
+/** « Trier par › », le même dans les deux menus. La coche dit le tri que le groupe garde (#1270). */
+@Composable
+private fun MenuTri(ouvert: Boolean, model: RecentsModel, fermer: () -> Unit) {
+    val choices = listOf(
+        Triple(ReadingTabOrder.LAST_OPENED, R.string.last_opened, Icons.Outlined.Schedule),
+        Triple(ReadingTabOrder.DATE_ADDED, R.string.date_added, Icons.Outlined.CalendarToday),
+        Triple(ReadingTabOrder.CANON, R.string.canon_order, Icons.Outlined.Book),
+        Triple(ReadingTabOrder.MANUAL, R.string.manual_order, Icons.Outlined.PanTool),
+    )
+    DropdownMenu(expanded = ouvert, onDismissRequest = fermer) {
+        for ((order, label, icon) in choices) {
+            val kept = model.current.order == order
+            DropdownMenuItem(
+                text = { Text(stringResource(label)) },
+                leadingIcon = { Icon(icon, null) },
+                trailingIcon = if (kept) { { Icon(Icons.Filled.Check, null) } } else null,
+                modifier = Modifier.semantics { selected = kept },
+                onClick = { fermer(); model.arrange(order) },
+            )
+        }
     }
 }
 
@@ -604,7 +718,7 @@ private fun MenuDeplacer(ouvert: Boolean, fermer: () -> Unit, ids: Set<String>, 
 /**
  * Récents — les onglets de lecture, en miniatures de page (iOS #636).
  *
- * Une grille dans l'ordre d'ouverture, les épinglés en pastilles au-dessus, la
+ * Une grille dans l'ordre que le groupe garde, les épinglés en pastilles au-dessus, la
  * carte « + » hors sélection. Toucher une carte : la surface couleur de page
  * grandit jusqu'à l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
  */
@@ -616,6 +730,8 @@ public fun RecentsTab(
     ctx: RecentsContexte,
     /** L'unité d'une carte, pour sa page — `null` tant qu'elle n'est pas lue. */
     uniteDe: (ReadingTab) -> Chapter?,
+    /** Les réglages de lecture : la photo d'une carte est la page telle qu'on la lit. */
+    preferences: ReadingPreferences,
     /** Le filtre du champ de l'onglet (en attendant la recherche dans les onglets, R4). */
     filtre: String,
     onFiltre: (String) -> Unit,
@@ -625,6 +741,8 @@ public fun RecentsTab(
     onNouvelOnglet: () -> Unit,
     /** « Terminé » sans onglet actif : la Bible, à son sommaire. */
     onBible: () -> Unit,
+    /** Côté Ḥuqqot, « + » ouvre leur liste et « Terminé » rend leur onglet tel quel. */
+    onHuqqot: (showList: Boolean) -> Unit,
     /** Plus aucun onglet dans le groupe : la Bible revient au sommaire. */
     onRemiseAuSommaire: () -> Unit,
     /** « Compte », depuis la feuille des groupes. */
@@ -640,15 +758,131 @@ public fun RecentsTab(
     val indexCourant = groupes.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0)
     val cadresDePage = remember { mutableStateMapOf<String, Rect>() }
     val cadresDeGrille = remember { mutableStateMapOf<String, Rect>() }
+    val bookRank = ctx.rangDesLivres()
+    LaunchedEffect(bookRank) { model.bookRank = bookRank }
     // La position fractionnaire des pages : la barre la tire pendant un
     // défilement ; sinon elle rejoint le groupe courant sur le ressort des pages.
     val position = remember { Animatable(indexCourant.toFloat()) }
     var defilement by remember { mutableStateOf(false) }
     // Quitter Récents referme la recherche : elle n'a de sens que sous les yeux.
-    DisposableEffect(Unit) { onDispose { ui.closeTabSearch() } }
-    LaunchedEffect(indexCourant, defilement) {
-        if (!defilement) position.animateTo(indexCourant.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
+    DisposableEffect(Unit) {
+        onDispose {
+            ui.closeTabSearch()
+            ui.creatingGroup = false
+        }
     }
+    // Le rang vers lequel une page lâchée vole encore : le doigt peut la rattraper.
+    val flight = remember { PageFlight() }
+    // Lu hors composition : un geste ne recompose aucune carte. L'index et le
+    // geste sont lus ensemble, sans quoi la page repartait un instant en arrière
+    // entre le choix du groupe et la recomposition.
+    LaunchedEffect(model) {
+        snapshotFlow { model.tabs.groups.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0) to defilement }
+            .collectLatest { (index, moving) ->
+                if (!moving) position.animateTo(index.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
+            }
+    }
+    // ## Derrière le dernier groupe, le prochain (iOS #1305, #1311)
+    val attraction = remember { Animatable(0f) }
+    var attracted by remember { mutableStateOf(false) }
+    var createdName by remember { mutableStateOf("") }
+    val drag = remember { PageDrag() }
+    fun lastRank(): Int = model.tabs.groups.size - 1
+    fun pull(): Float = (position.value - lastRank()).coerceIn(0f, 1f)
+    /** Où l'on voit la page : attirée, elle finit de partir sans le doigt. */
+    fun shownPosition(): Float {
+        val pull = pull()
+        return position.value + if (pull > 0f) (1f - pull) * attraction.value else 0f
+    }
+    LaunchedEffect(model) {
+        snapshotFlow { GroupPaging.isAttracted(pull(), attracted) }.collectLatest { caught ->
+            attracted = caught
+            val target = if (caught) 1f else 0f
+            if (mouvementReduit) {
+                attraction.snapTo(target)
+            } else {
+                attraction.animateTo(target, spring(dampingRatio = 1f, stiffness = ATTRACTION_STIFFNESS))
+            }
+        }
+    }
+    // Un tic sous le doigt quand le groupe le plus proche change (iOS).
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(model) {
+        snapshotFlow {
+            if (position.value > lastRank()) lastRank() + (if (attracted) 1 else 0) else position.value.roundToInt()
+        }.drop(1).collect { if (drag.held) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
+
+    /** La page se pose, **puis** le groupe courant change — ou le neuf se nomme. */
+    fun settle(target: Int, velocity: Float) {
+        flight.target = target
+        defilement = true
+        val creates = target == model.tabs.groups.size
+        portee.launch {
+            val spec: AnimationSpec<Float> = if (mouvementReduit) {
+                snap()
+            } else {
+                spring(
+                    dampingRatio = 1f,
+                    stiffness = if (creates) CREATION_STIFFNESS else SETTLE_STIFFNESS,
+                    visibilityThreshold = 0.0008f,
+                )
+            }
+            position.animateTo(target.toFloat(), spec, velocity)
+            flight.target = null
+            if (creates) {
+                // Rien n'est créé tant que le nom n'est pas validé : la page
+                // reste tenue là.
+                ui.creatingGroup = true
+            } else {
+                model.tabs.groups.getOrNull(target)?.let { if (it.id != model.current.id) model.select(it.id) }
+                defilement = false
+            }
+        }
+    }
+
+    /** Le doigt prend la page, là où elle est. */
+    fun grab() {
+        portee.launch { position.stop() }
+        drag.at = position.value
+        drag.heading = flight.target ?: drag.at.roundToInt()
+        // Un grand geste parti d'un autre groupe s'arrête au dernier.
+        drag.creates = ui.selection == null && drag.heading >= lastRank()
+        drag.held = true
+        flight.target = null
+        defilement = true
+    }
+
+    fun move(pages: Float) {
+        drag.at = (drag.at + pages).coerceIn(0f, (lastRank() + if (drag.creates) 1 else 0).toFloat())
+        val target = drag.at
+        portee.launch { position.snapTo(target) }
+    }
+
+    fun release(velocity: Float) {
+        drag.held = false
+        val landing = GroupPaging.landing(
+            drag.heading, drag.at, velocity, model.tabs.groups.size, isAttracted = attracted, canCreate = drag.creates,
+        )
+        settle(landing, velocity)
+    }
+
+    val defaultGroupName = stringResource(R.string.new_group)
+    fun createNamedGroup() {
+        // Le groupe naît là où est sa page : le neuf est le dernier.
+        model.addGroup(createdName.ifBlank { defaultGroupName }, emptySet(), andOpen = true)
+        createdName = ""
+        ui.creatingGroup = false
+        defilement = false
+    }
+
+    fun cancelCreatingGroup() {
+        createdName = ""
+        ui.creatingGroup = false
+        settle(model.tabs.groups.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0), 0f)
+    }
+    BackHandler(enabled = ui.creatingGroup) { cancelCreatingGroup() }
+
     // **La lecture suit le groupe courant** (iOS e4a049d3) : en changer, c'est
     // préparer la Bible sur son onglet actif — ou, s'il est vide, la ramener
     // au sommaire. On reste dans Récents ; la Bible le montrera au retour.
@@ -671,11 +905,17 @@ public fun RecentsTab(
         }
     }
 
-    // L'onglet que la Bible reprend, dans chaque groupe.
-    val actifs = groupes.mapNotNull { it.activeTab?.id }.toSet()
+    val shelf = ui.shelf
+    // La carte en lecture de chaque groupe, corpus et ḥuqqot.
+    val actifs = groupes.flatMap { g -> RecentsShelf.entries.mapNotNull { it.tabInReading(g)?.id } }.toSet()
 
     val cadres = remember { mutableStateMapOf<String, Rect>() }
-    var ouverture by remember { mutableStateOf<Pair<Rect, () -> Unit>?>(null) }
+    var ouverture by remember { mutableStateOf<Opening?>(null) }
+    val context = LocalContext.current
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val pictures = remember { CardPictures(File(context.cacheDir, "RecentCards")) }
+    // Les cartes fermées depuis la dernière visite laissent leur photo.
+    LaunchedEffect(model.tabs) { pictures.forget(groupes.flatMap { g -> g.tabs.map { it.id } }.toSet()) }
 
     // ## Le glisser-déposer des cartes (iOS `beginDragging`, `moveHeldCard`,
     // `autoscrollIfNeeded`, `dropHeldCard`).
@@ -713,7 +953,7 @@ public fun RecentsTab(
         if (maintenant - glisser.echangeA < 250_000_000L) return
         val centre = glisser.doigt + glisser.prise
         val onglets = model.current.tabs
-        val proche = onglets.filter { !it.isPinned }
+        val proche = onglets.filter { !it.isPinned && ui.shelf.holds(it) }
             .minByOrNull { t -> faces[t.id]?.let { (it.center - centre).getDistance() } ?: Float.MAX_VALUE }
             ?: return
         if (proche.id == tenue || faces[proche.id] == null) return
@@ -796,7 +1036,28 @@ public fun RecentsTab(
             atterrir()
             return
         }
-        ouverture = depuis to atterrir
+        // La carte qui s'ouvre fait grandir sa propre image, jusqu'à la place
+        // qu'elle aura sur la page de lecture : sa barre est plus basse que
+        // celle de Récents, et la ligne de lecture ne monte qu'en partie.
+        val picture = pictures.fullSize(cle)
+        val screen = cadres["ecran"]
+        val readingTop = ui.readingTop ?: with(densite) { statusBar.toPx() + 64.dp.toPx() }
+        val shift = if (picture == null || screen == null) {
+            0f
+        } else {
+            (readingTop - screen.top) * if (picture.headroomShare == 0f) 1f else 1f - READING_LINE_SHARE
+        }
+        val tab = model.current.tabs.firstOrNull { it.id == cle }
+        ouverture = Opening(depuis, picture, shift) {
+            if (picture != null && screen != null && tab != null) {
+                ui.cover = ArrivalCover(
+                    picture, screen.left, screen.top + shift, screen.width,
+                    chapterId = tab.chapterId.takeIf { tab.chuqqahId == null },
+                    chuqqahId = tab.chuqqahId,
+                )
+            }
+            atterrir()
+        }
     }
 
     fun toucher(tab: ReadingTab) {
@@ -812,11 +1073,19 @@ public fun RecentsTab(
 
     fun fermer(ids: Set<String>) {
         if (ids.size == 1) model.close(ids.first()) else model.close(ids)
-        if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+        if (model.hasNoCorpusTab()) onRemiseAuSommaire()
     }
 
-    /** « Terminé » : retour à l'onglet actif du groupe, sinon à la Bible. */
+    fun newTab() {
+        if (ui.shelf == RecentsShelf.CHUQQOT) onHuqqot(true) else onNouvelOnglet()
+    }
+
+    /** « Terminé » : retour à l'onglet actif du groupe, sinon à la Bible ; côté Ḥuqqot, à leur onglet. */
     fun retourALaLecture() {
+        if (ui.shelf == RecentsShelf.CHUQQOT) {
+            onHuqqot(false)
+            return
+        }
         val actif = model.current.activeTab
         if (actif != null) toucher(actif) else onBible()
     }
@@ -832,8 +1101,10 @@ public fun RecentsTab(
         // de l'onglet ; on cherche par tous les noms du livre, comme iOS
         // (`searchableNames`) : ONT, français, pont, nom court.
         val requete = SearchEngine.foldQuery((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
-        val visibles = groupe.tabs.filter { tab ->
+        val shelved = groupe.tabs.filter(shelf::holds)
+        val visibles = shelved.filter { tab ->
             if (requete.isEmpty()) return@filter true
+            tab.chuqqahId?.let { return@filter SearchEngine.fold(ctx.titleOfChuqqah(it)).contains(requete) }
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
             listOfNotNull(livre.title, livre.ontName(ctx.nommage), livre.french, Registre.bridge(livre.french), livre.short)
                 .any { SearchEngine.fold(it).contains(requete) }
@@ -841,8 +1112,35 @@ public fun RecentsTab(
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
         val repere = remember { RepereDePage() }
-        val etatDeGrille = rememberLazyGridState()
+        // Posé, le liseré appartient à sa carte ; ailleurs, la page le porte.
+        val restingOutline = remember { mutableStateOf<String?>(null) }
+        val memory = ui.gridMemory(groupe.id, shelf)
+        val etatDeGrille = memory.state
         SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
+        // **Un tri choisi, ou une carte passée en tête, se voit depuis le haut.**
+        // La grille reste sinon accrochée à son ancienne première carte, et les
+        // nouvelles sont au-dessus, hors champ.
+        val firstId = grille.firstOrNull()?.id
+        LaunchedEffect(shelf, groupe.order, firstId) {
+            // Ce qu'on avait vu survit à la page : une carte passée en tête
+            // pendant qu'on lisait se voit encore depuis le haut.
+            val (seenOrder, seenFirstId) = memory.seen ?: (groupe.order to firstId)
+            memory.seen = groupe.order to firstId
+            val chosen = groupe.order != seenOrder
+            val reopened = groupe.order == ReadingTabOrder.LAST_OPENED && firstId != seenFirstId
+            // Pas pendant qu'on porte une carte : la grille partirait sous le doigt.
+            if ((chosen || reopened) && groupe.order != ReadingTabOrder.MANUAL && glisser.tenue == null) {
+                etatDeGrille.scrollToItem(0)
+            }
+        }
+        // La rangée des épinglés arrive au-dessus de la première carte : la
+        // grille, accrochée à celle-ci, la laisserait hors champ.
+        LaunchedEffect(shelf, epingles.isNotEmpty()) {
+            // Seulement quand la rangée paraît ou part, pas à chaque retour.
+            val changed = memory.hadPinned != null && memory.hadPinned != epingles.isNotEmpty()
+            memory.hadPinned = epingles.isNotEmpty()
+            if (changed && etatDeGrille.firstVisibleItemIndex <= 1 && glisser.tenue == null) etatDeGrille.scrollToItem(0)
+        }
         // Un ordre filtré ou en sélection ne se réarrange pas (iOS `canReorder`).
         val peutGlisser = estCourant && selection == null && !ui.searchingTabs && filtre.isBlank()
         CompositionLocalProvider(LocalRepereDePage provides repere) {
@@ -851,6 +1149,18 @@ public fun RecentsTab(
                 // Le titre du groupe vit dans la grande barre repliable de la
                 // racine (`RecentsBarTitle`, refonte #788), et non plus dans la
                 // page qui glisse.
+                // Le sélecteur reste hors de la grille : le titre se replie
+                // dans la barre, lui s'arrête dessous (iOS #1294).
+                val cardsToShow = stringResource(R.string.cards_to_show)
+                ONTConnectedChoice(
+                    options = RecentsShelf.entries,
+                    selected = shelf,
+                    onSelect = { ui.shelf = it },
+                    label = { stringResource(if (it == RecentsShelf.CORPUS) R.string.corpus else R.string.tab_huqqot) },
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .semantics { contentDescription = cardsToShow },
+                )
                 ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
@@ -858,28 +1168,6 @@ public fun RecentsTab(
                 effacer = stringResource(R.string.clear),
                 modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-
-                // ## Les épinglés, en pastilles au-dessus de la grille.
-                if (epingles.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        items(epingles, key = { it.id }) { tab ->
-                            PastilleEpinglee(
-                                tab = tab,
-                                livre = ctx.livreDe(tab.bookId),
-                                choisie = selection?.contains(tab.id),
-                                onCadre = { cadres[tab.id] = it },
-                                onClick = { toucher(tab) },
-                                menu = { ouvert, fermerMenu ->
-                                    MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
-                                },
-                            )
-                        }
-                    }
-                }
 
                 LazyVerticalGrid(
                     state = etatDeGrille,
@@ -893,6 +1181,31 @@ public fun RecentsTab(
                         fenetresDeGrille[groupe.id] = c.boundsInRoot()
                     },
                 ) {
+                    // ## Les épinglés, en pastilles, au-dessus des cartes : ils
+                    // défilent avec elles, seul le sélecteur reste (iOS #1294).
+                    if (epingles.isNotEmpty()) {
+                        item(key = "pinned", span = { GridItemSpan(maxLineSpan) }) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(epingles, key = { it.id }) { tab ->
+                                    PastilleEpinglee(
+                                        tab = tab,
+                                        livre = ctx.livreDe(tab.bookId),
+                                        chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
+                                        choisie = selection?.contains(tab.id),
+                                        active = selection == null && tab.id == shelf.tabInReading(groupe)?.id,
+                                        onCadre = { cadres[tab.id] = it },
+                                        onClick = { toucher(tab) },
+                                        menu = { ouvert, fermerMenu ->
+                                            MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     itemsIndexed(grille, key = { _, tab -> tab.id }) { rang, tab ->
                         // Les cartes qui cèdent leur place glissent en 0,3 s, sans
                         // dépassement ; celles qui restent se resserrent de même.
@@ -911,11 +1224,14 @@ public fun RecentsTab(
                             Carte(
                                 tab = tab,
                                 livre = ctx.livreDe(tab.bookId),
+                                chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 unite = uniteDe(tab),
+                                pictures = pictures,
                                 francaisRecu = ctx.francaisRecu,
                                 // En sélection, le repère de l'onglet actif disparaît.
                                 active = selection == null && tab.id in actifs,
                                 choisie = selection?.contains(tab.id),
+                                outlined = selection == null && tab.id == restingOutline.value,
                                 onCadre = { cadres[tab.id] = it },
                                 onCadreDePage = { cadresDePage[tab.id] = it },
                                 onOuvrir = { toucher(tab) },
@@ -945,16 +1261,17 @@ public fun RecentsTab(
                         item(key = "+") {
                             Apparition(grille.size, mouvementReduit) {
                                 CarteNouvelle(
+                                    label = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
                                     onCadre = { cadres["+"] = it },
-                                    onClick = { entrer("+", onNouvelOnglet) },
+                                    onClick = { entrer("+", ::newTab) },
                                 )
                             }
                         }
                     }
-                    if (groupe.tabs.isEmpty()) {
+                    if (shelved.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                stringResource(R.string.recents_hint),
+                                stringResource(if (shelf == RecentsShelf.CORPUS) R.string.recents_hint else R.string.recents_huqqot_hint),
                                 fontSize = 13.sp,
                                 color = ONTColors.inkSoft(theme),
                                 textAlign = TextAlign.Center,
@@ -967,22 +1284,42 @@ public fun RecentsTab(
 
             // Le liseré de l'onglet actif : un seul par page, posé sur la carte
             // active, qui glisse de l'une à l'autre (iOS #640).
-            val actifDeLaGrille = groupe.activeTab?.id?.takeIf { id -> selection == null && grille.any { it.id == id } }
+            val actifDeLaGrille = shelf.tabInReading(groupe)?.id?.takeIf { id -> selection == null && grille.any { it.id == id } }
             // Les cadres sont mesurés **par rapport à la page** : quand elle
             // glisse, ils ne changent pas. Mesurés par rapport à l'écran, le
             // décalage de la page (posé par `offset {}`) ne rafraîchissait pas
             // l'origine de la page, et le liseré se déplaçait deux fois.
-            LisereActif(
-                id = actifDeLaGrille,
-                cible = actifDeLaGrille?.let { cadresDePage[it] },
-                fenetre = cadresDeGrille[groupe.id],
-                mouvementReduit = mouvementReduit,
-            )
+            // D'un côté à l'autre, c'est un autre liseré : il ne traverse pas.
+            key(shelf) {
+                LisereActif(
+                    id = actifDeLaGrille,
+                    cible = actifDeLaGrille?.let { cadresDePage[it] },
+                    fenetre = cadresDeGrille[groupe.id],
+                    resting = restingOutline,
+                    mouvementReduit = mouvementReduit,
+                )
+            }
         }
         }
     }
 
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     Box(modifier.fillMaxSize().onGloballyPositioned { cadres["ecran"] = it.boundsInRoot() }) {
+        // Sous tout le reste : celles qu'on regarde d'abord.
+        val current = model.current.tabs
+        // Puis les groupes voisins : leurs cartes arrivent sous le doigt.
+        val neighbours = listOfNotNull(groupes.getOrNull(indexCourant - 1), groupes.getOrNull(indexCourant + 1))
+            .flatMap { it.tabs.filter(shelf::holds) }
+        CardPhotographer(
+            pictures = pictures,
+            tabs = current.filter(shelf::holds) + current.filterNot(shelf::holds) + neighbours,
+            appearance = "$preferences|$theme|${LocalDensity.current.fontScale}|${ctx.francaisRecu}|${ctx.nommage}",
+            preferences = preferences,
+            chapterOf = uniteDe,
+            bookOf = ctx.livreDe,
+            chuqqahOf = ctx.chuqqahDe,
+            isBusy = { ouverture != null || glisser.tenue != null || defilement },
+        )
         Column(Modifier.fillMaxSize()) {
             // ## Les pages des groupes, côte à côte : seules celles qui
             // touchent l'écran sont composées ; seule la courante répond.
@@ -994,46 +1331,109 @@ public fun RecentsTab(
             Box(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().blur(flou)) {
                 val largeurPx = constraints.maxWidth.toFloat()
-                // ## Glisser la page change de groupe — le geste des onglets
-                // d'un Pixel, qui remplace la capsule qu'on tirait (#788). La
-                // page suit le doigt ; lâchée, elle rejoint le groupe le plus
-                // proche sur le ressort des pages. Pas pendant une sélection,
-                // une recherche ou un glisser de carte.
-                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs) {
-                    if (groupes.size < 2 || selection != null || ui.searchingTabs) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = { defilement = true },
-                        onHorizontalDrag = { changement, dx ->
-                            if (glisser.tenue != null) return@detectHorizontalDragGestures
-                            changement.consume()
-                            portee.launch {
-                                position.snapTo((position.value - dx / largeurPx).coerceIn(0f, (groupes.size - 1).toFloat()))
+                // ## Glisser la page change de groupe, 1:1 sous le doigt
+                //
+                // Posé sur le conteneur, qui ne bouge pas : les cartes et la
+                // grille voient le doigt d'abord (passe `Main`), sauf pour
+                // rattraper une page en vol. Pas pendant une sélection, une
+                // recherche, un glisser de carte ou la saisie d'un nom.
+                val glisserLesPages = Modifier.pointerInput(
+                    groupes.size, selection == null, ui.searchingTabs, ui.creatingGroup, largeurPx, sens,
+                ) {
+                    if (selection != null || ui.searchingTabs || ui.creatingGroup) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val inFlight = flight.target != null
+                        if (inFlight) portee.launch { position.stop() }
+                        var pass = if (inFlight) PointerEventPass.Initial else PointerEventPass.Main
+                        var dx = 0f
+                        var dy = 0f
+                        var taken = false
+                        var travelled = 0f
+                        val tracker = VelocityTracker()
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                // Le contact lui-même : une carte le consomme pour
+                                // son toucher, et ce n'est pas encore un geste.
+                                if (!change.previousPressed) continue
+                                val delta = change.positionChange()
+                                if (!taken) {
+                                    if (glisser.tenue != null || change.isConsumed) break
+                                    dx += delta.x
+                                    dy += delta.y
+                                    if (abs(dx) < viewConfiguration.touchSlop && abs(dy) < viewConfiguration.touchSlop) continue
+                                    if (abs(dy) >= abs(dx)) break
+                                    // Au premier groupe, vers l'arrière, le geste ouvre Qahal.
+                                    if (sens * dx > 0f && position.value <= 0f) break
+                                    taken = true
+                                    pass = PointerEventPass.Initial
+                                    grab()
+                                }
+                                travelled += delta.x
+                                tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
+                                move(-sens * delta.x / largeurPx)
+                                change.consume()
                             }
-                        },
-                        onDragEnd = {
-                            val cible = position.value.roundToInt().coerceIn(0, groupes.size - 1)
-                            groupes.getOrNull(cible)?.let { if (it.id != model.current.id) model.select(it.id) }
-                            defilement = false
-                        },
-                        onDragCancel = { defilement = false },
-                    )
+                        } finally {
+                            if (taken) {
+                                release(-sens * tracker.calculateVelocity().x / largeurPx)
+                            } else if (inFlight) {
+                                // Touchée sans être emmenée : elle finit son vol.
+                                flight.target?.let { settle(it, 0f) }
+                            }
+                        }
+                    }
                 }
-                groupes.forEachIndexed { i, g ->
-                    if (abs(i - position.value) < 1.5f) {
+                // Seules les pages qui touchent l'écran sont composées, et la
+                // liste ne change qu'à leur arrivée ou leur départ.
+                val count = groupes.size
+                val shown by remember(count) {
+                    derivedStateOf { (0 until count).filter { abs(it - shownPosition()) < 1.5f } }
+                }
+                val revealing by remember(count) { derivedStateOf { position.value > count - 1 + 0.001f } }
+                Box(Modifier.fillMaxSize().then(glisserLesPages)) {
+                    // Sous les pages, et dans le conteneur : ses touchers lui
+                    // parviennent.
+                    if (revealing || ui.creatingGroup) {
+                        NewGroupPage(
+                            pull = ::pull,
+                            attraction = { attraction.value },
+                            naming = ui.creatingGroup,
+                            name = createdName,
+                            onName = { createdName = it },
+                            onCreate = ::createNamedGroup,
+                            onCancel = ::cancelCreatingGroup,
+                            reducedMotion = mouvementReduit,
+                        )
+                    }
+                    shown.forEach { i ->
+                        val g = groupes.getOrNull(i) ?: return@forEach
                         key(g.id) {
-                            // **Le geste après le décalage, jamais avant.** Un
-                            // `pointerInput` posé avant `offset` garde la place
-                            // d'origine — tout l'écran — et les pages sont
-                            // empilées : la voisine, dessinée au-dessus, prenait
-                            // donc chaque toucher, pour une page hors de l'écran.
-                            // La grille ne défilait plus et ses cartes ne
-                            // répondaient plus, dès qu'un groupe suivait le
-                            // groupe courant (refonte #788).
+                            // Le dernier groupe a un fond et un bord tant qu'il
+                            // couvre le prochain.
+                            val covering = revealing && i == count - 1
+                            // Les pages sont empilées : seule la courante répond,
+                            // sans quoi la voisine, dessinée au-dessus, prenait
+                            // chaque toucher (refonte #788).
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
-                                    .then(glisserLesPages)
+                                    .offset { IntOffset(((i - shownPosition()) * largeurPx).roundToInt(), 0) }
+                                    .then(
+                                        if (covering) {
+                                            Modifier
+                                                .graphicsLayer {
+                                                    shape = RoundedCornerShape(topEnd = 40.dp, bottomEnd = 40.dp)
+                                                    clip = true
+                                                    shadowElevation = 16.dp.toPx()
+                                                }
+                                                .ontScreen()
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
                         }
@@ -1051,12 +1451,68 @@ public fun RecentsTab(
                 )
             }
             }
-            if (ui.searchingTabs) {
+            // Tirer la barre mène aussi d'un groupe à l'autre, et au prochain.
+            // Vers le groupe neuf, le trajet dépend du nom qu'on quitte : la
+            // moitié de sa largeur et 48, grossis de 1,14 (iOS).
+            val lastName = groupes.lastOrNull()?.let { titreDe(it) }.orEmpty()
+            val measurer = rememberTextMeasurer()
+            val nameStyle = MaterialTheme.typography.labelLarge
+            val lastNameWidth = remember(lastName, nameStyle, LocalDensity.current) {
+                measurer.measure(lastName, nameStyle, maxLines = 1).size.width
+            }
+            val tirerLaBarre = Modifier.pointerInput(groupes.size, selection == null, sens, lastNameWidth) {
+                if (selection != null) return@pointerInput
+                val stride = BAR_STRIDE.toPx()
+                val creationStride = (minOf(lastNameWidth / 2f, 80.dp.toPx()) + 48.dp.toPx()) * 1.14f
+                fun strideToward(forward: Boolean): Float =
+                    if (drag.creates && (drag.at > lastRank() || forward && drag.at >= lastRank())) creationStride else stride
+                val tracker = VelocityTracker()
+                // Lu en passe `Initial` : la barre de Material fait défiler son
+                // contenu et prendrait le geste avant nous.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var dx = 0f
+                    var dy = 0f
+                    var taken = false
+                    var travelled = 0f
+                    tracker.resetTracking()
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            if (!taken) {
+                                dx += delta.x
+                                dy += delta.y
+                                if (abs(dx) < viewConfiguration.touchSlop && abs(dy) < viewConfiguration.touchSlop) continue
+                                if (abs(dy) >= abs(dx)) break
+                                taken = true
+                                grab()
+                            }
+                            travelled += delta.x
+                            tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
+                            move(-sens * delta.x / strideToward(-sens * delta.x > 0f))
+                            change.consume()
+                        }
+                    } finally {
+                        if (taken) release(-sens * tracker.calculateVelocity().x / strideToward(false))
+                    }
+                }
+            }
+            if (ui.creatingGroup) {
+                // La page qu'on nomme prend la place.
+            } else if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
-                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
+                position = ::shownPosition,
+                reducedMotion = mouvementReduit,
+                pull = ::pull,
+                attraction = { attraction.value },
+                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height }.then(tirerLaBarre),
                 model = model,
-                nouvelOnglet = { entrer("+", onNouvelOnglet) },
+                newTabLabel = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
+                nouvelOnglet = { entrer("+", ::newTab) },
                 termine = { retourALaLecture() },
                 gererLesGroupes = { ui.managingGroups = true },
                 enSelection = selection != null,
@@ -1075,6 +1531,7 @@ public fun RecentsTab(
             val forme = RoundedCornerShape(ONTRadius.card)
             Box(
                 Modifier
+                    .align(AbsoluteAlignment.TopLeft)
                     .graphicsLayer {
                         val centre = if (glisser.lachee) retour.value else glisser.doigt + glisser.prise
                         val origine = cadres["ecran"]?.topLeft ?: Offset.Zero
@@ -1085,17 +1542,28 @@ public fun RecentsTab(
                     .shadow(18.dp, forme)
                     .clip(forme)
                     .background(ONTColors.background(theme))
-                    .padding(12.dp),
+                    .then(
+                        if (tab.id == shelf.tabInReading(model.current)?.id) {
+                            Modifier.border(2.dp, ONTColors.accent(theme), forme)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                val face = pictures.cached(tab.id)
+                if (face != null) {
+                    Image(face, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                } else {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), tab.chuqqahId?.let(ctx.chuqqahDe), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                    }
                 }
             }
         }
 
-        ouverture?.let { (depuis, atterrir) ->
-            SurfaceQuiSOuvre(depuis, cadres["ecran"], ONTColors.background(theme)) {
-                atterrir()
+        ouverture?.let { opening ->
+            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture, opening.shift) {
+                opening.land()
                 portee.launch {
                     delay(250)
                     ouverture = null
@@ -1163,6 +1631,37 @@ private class GlisserDeCarte {
     var geste = 0
 }
 
+/** La page lâchée qui vole vers son rang ; `null` quand elle est posée ou tenue. */
+private class PageFlight {
+    var target: Int? = null
+}
+
+/** La grille d'un groupe, et ce qu'on y avait vu. */
+internal class GridMemory {
+    val state = LazyGridState()
+    var seen: Pair<ReadingTabOrder, String?>? = null
+    var hadPinned: Boolean? = null
+}
+
+/** La page sous le doigt, de la page comme de la barre. */
+private class PageDrag {
+    var at = 0f
+    var heading = 0
+    /** Parti du dernier groupe : ce geste peut en créer un. */
+    var creates = false
+    var held = false
+}
+
+/** Ce que le doigt parcourt sur la barre pour passer un groupe. */
+private val BAR_STRIDE = 160.dp
+
+/** Le groupe neuf passe le cran en 0,4 s, et sa page se pose en 0,6 s (iOS). */
+private val ATTRACTION_STIFFNESS = (2 * PI / 0.4).let { (it * it).toFloat() }
+private val CREATION_STIFFNESS = (2 * PI / 0.6).let { (it * it).toFloat() }
+
+/** Posée à l'œil au bout de 0,5 s, sans rebond (iOS `GroupPager.landing`). */
+private val SETTLE_STIFFNESS = (2 * PI / 0.5).let { (it * it).toFloat() }
+
 /** Les coordonnées de la page d'un groupe, pour y mesurer ses cartes. */
 private class RepereDePage {
     var coordonnees: LayoutCoordinates? = null
@@ -1199,7 +1698,7 @@ private fun MenuDeCarte(
     var deplacer by remember { mutableStateOf(false) }
     val rouge = MaterialTheme.colorScheme.error
     DropdownMenu(expanded = ouvert && !deplacer, onDismissRequest = fermerMenu) {
-        if (!estActif) {
+        if (!estActif && tab.chuqqahId == null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.make_active)) },
                 leadingIcon = { Icon(Icons.Filled.Book, null) },
@@ -1216,11 +1715,13 @@ private fun MenuDeCarte(
             leadingIcon = { Icon(if (tab.isPinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, null) },
             onClick = { fermerMenu(); model.setPinned(tab.id, !tab.isPinned) },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.duplicate)) },
-            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
-            onClick = { fermerMenu(); model.duplicate(tab.id) },
-        )
+        if (tab.canBeDuplicated) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.duplicate)) },
+                leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+                onClick = { fermerMenu(); model.duplicate(tab.id) },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.select_tabs)) },
             leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
@@ -1237,7 +1738,7 @@ private fun MenuDeCarte(
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.close_other_tabs), color = rouge) },
-            onClick = { fermerMenu(); model.closeOthers(tab.id) },
+            onClick = { fermerMenu(); model.closeOthers(tab.id, ui.shown(model).map { it.id }.toSet()) },
         )
     }
     MenuDeplacer(ouvert && deplacer, { deplacer = false; fermerMenu() }, setOf(tab.id), ui, model)
@@ -1255,10 +1756,14 @@ private fun MenuDeCarte(
 private fun Carte(
     tab: ReadingTab,
     livre: BookOutline?,
+    chuqqah: Chuqqah?,
     unite: Chapter?,
+    pictures: CardPictures,
     francaisRecu: Boolean,
     active: Boolean,
     choisie: Boolean?,
+    /** Le liseré de la lecture en cours est posé sur elle : il bouge avec elle. */
+    outlined: Boolean,
     onCadre: (Rect) -> Unit,
     onCadreDePage: (Rect) -> Unit,
     onOuvrir: () -> Unit,
@@ -1303,6 +1808,9 @@ private fun Carte(
     val vibreur = LocalHapticFeedback.current
     val portee = rememberCoroutineScope()
     val glisse = remember { Animatable(0f) }
+    // `glisse` est négative vers le début de la ligne : à droite en hébreu, où
+    // `offset` se retourne de lui-même.
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     var souleve by remember { mutableStateOf(false) }
     var largeur by remember { mutableStateOf(1f) }
     var cadre by remember { mutableStateOf(Rect.Zero) }
@@ -1310,8 +1818,7 @@ private fun Carte(
     val reperePage = LocalRepereDePage.current
     val enLecture = stringResource(R.string.now_reading)
     val fermerLibelle = stringResource(R.string.close_tab)
-    val unitePrefixe = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unitePrefixe, it.toString()) } ?: unitePrefixe
+    val adresse = locator(tab, livre)
     val or = ONTColors.accent(theme)
     // Choisie, l'or du thème ; sinon un filet du séparateur. La page de la
     // carte et l'écran voilé sont trop proches en sombre pour que la carte
@@ -1321,6 +1828,8 @@ private fun Carte(
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
     val echelle = remember { Animatable(1f) }
+    // La photo de la page ; tant qu'elle manque, la miniature du texte.
+    val photo by produceState(pictures.cached(tab.id), tab.id, pictures.version) { value = pictures.face(tab.id) }
     LaunchedEffect(souleve) { echelle.animateTo(if (souleve) 1.05f else 1f, spring(dampingRatio = 0.8f)) }
 
     Column(
@@ -1335,7 +1844,7 @@ private fun Carte(
             // **Balayer à gauche ferme** — jamais en sélection, ni après un appui
             // de plus de 0,25 s (c'est alors le menu). Au-delà de 110 % de la
             // largeur, ou d'un geste vif (−700 dp/s, projeté au-delà de la moitié).
-            .pointerInput(choisie == null) {
+            .pointerInput(choisie == null, sens) {
                 if (choisie != null) return@pointerInput
                 awaitEachGesture {
                     val premier = awaitFirstDown(requireUnconsumed = false)
@@ -1352,7 +1861,7 @@ private fun Carte(
                         vitesses.addPosition(doigt.uptimeMillis, doigt.position)
                         if (!pris) {
                             if (doigt.uptimeMillis - premier.uptimeMillis > 250) break
-                            dx += d.x
+                            dx += sens * d.x
                             dy += d.y
                             if (abs(dx) + abs(dy) < viewConfiguration.touchSlop) continue
                             if (dx < 0f && abs(dx) > 1.5f * abs(dy)) {
@@ -1362,7 +1871,7 @@ private fun Carte(
                                 break
                             }
                         }
-                        portee.launch { glisse.snapTo((glisse.value + d.x).coerceAtMost(0f)) }
+                        portee.launch { glisse.snapTo((glisse.value + sens * d.x).coerceAtMost(0f)) }
                         val audela = -glisse.value > largeur * 1.1f
                         if (audela != passe) {
                             passe = audela
@@ -1371,7 +1880,7 @@ private fun Carte(
                         doigt.consume()
                     }
                     if (!pris) return@awaitEachGesture
-                    val vx = vitesses.calculateVelocity().x
+                    val vx = sens * vitesses.calculateVelocity().x
                     val projete = glisse.value + vx * 0.25f
                     val vif = vx < -700f * densite.density && -projete > largeur * 0.5f
                     portee.launch {
@@ -1390,18 +1899,19 @@ private fun Carte(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.72f)
+                    .aspectRatio(CARD_RATIO)
                     .onGloballyPositioned { c ->
                         reperePage.coordonnees?.takeIf { it.isAttached }?.let { onCadreDePage(it.localBoundingBoxOf(c)) }
                         coordonneesDeFace = c
                         face(c.boundsInRoot())
                     }
                     .alpha(if (tenue) 0f else 1f)
+                    .then(if (outlined) Modifier.goldGlow(ONTColors.accent(theme)) else Modifier)
                     .shadow(if (souleve) 18.dp else 4.dp, forme)
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
                     .background(ONTColors.background(theme))
-                    .border(contour, forme)
+                    .border(if (outlined) BorderStroke(2.dp, or) else contour, forme)
                     // **L'appui long ouvre le menu ; si le doigt part, le menu se
                     // referme et la carte suit** — comme chez Safari, où les deux
                     // interactions vivent sur la même vue (iOS `CardHost`).
@@ -1443,17 +1953,24 @@ private fun Carte(
                         if (active) stateDescription = enLecture
                         customActions = listOf(CustomAccessibilityAction(fermerLibelle) { onFermer(); true })
                     }
-                    .padding(12.dp),
+                    .padding(if (photo == null) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ContenuDeLaPage(tab, livre, unite, francaisRecu, choisie)
+                val picture = photo
+                if (picture == null) {
+                    ContenuDeLaPage(tab, livre, chuqqah, unite, francaisRecu, choisie)
+                } else {
+                    Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                }
             }
             if (choisie != null) {
                 Icon(
                     if (choisie) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                     contentDescription = null,
                     tint = if (choisie) or else ONTColors.inkSoft(theme),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp),
+                    // Sur la photo d'une page, un fond garde le rond lisible.
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .background(ONTColors.background(theme), CircleShape).size(24.dp),
                 )
             }
             menu(menuOuvert) { menuOuvert = false }
@@ -1464,30 +1981,71 @@ private fun Carte(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(horizontal = 4.dp).graphicsLayer { alpha = opaciteDuTitre },
         ) {
-            Icon(if (active) Icons.Filled.Book else Icons.Outlined.Book, null, tint = or, modifier = Modifier.size(14.dp))
+            val icon = when {
+                tab.chuqqahId != null -> Icons.AutoMirrored.Outlined.LibraryBooks
+                active -> Icons.Filled.Book
+                else -> Icons.Outlined.Book
+            }
+            Icon(icon, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
-            Text(
-                livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: tab.bookId,
-                // **En Jost, l'exception voulue** à l'hébreu en Literata
-                // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
-                // « remets en Jost dans la tab Récents les noms des livres ».
-                // Une carte se repère, elle ne se lit pas. La Jost complétée
-                // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
-                // ni ḥ.
-                style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
-                color = if (active) or else ONTColors.ink(theme),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+            // Aux grandes tailles, l'adresse passe sous le nom, qui ne se coupe
+            // plus ; un titre de ḥuqqah prend deux lignes (iOS #1304).
+            val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+            val name: @Composable (Modifier) -> Unit = { place ->
+                Text(
+                    tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                        ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
+                        ?: tab.bookId,
+                    // **En Jost, l'exception voulue** à l'hébreu en Literata
+                    // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
+                    // « remets en Jost dans la tab Récents les noms des livres ».
+                    // Une carte se repère, elle ne se lit pas. La Jost complétée
+                    // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
+                    // ni ḥ.
+                    style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
+                    color = if (active) or else ONTColors.ink(theme),
+                    maxLines = if (largeText && tab.chuqqahId != null) 2 else 1,
+                    // Un nom seul sur sa ligne et encore trop long rétrécit un peu.
+                    autoSize = if (largeText && tab.chuqqahId == null) {
+                        TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+                    } else {
+                        null
+                    },
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = place,
+                )
+            }
+            val address: @Composable () -> Unit = {
+                if (tab.chuqqahId == null) {
+                    Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+                }
+            }
+            if (largeText) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    name(Modifier)
+                    address()
+                }
+            } else {
+                name(Modifier.weight(1f, fill = false))
+                address()
+            }
         }
     }
 }
 
+/** À partir de cette échelle de texte, la légende d'une carte se met sur deux lignes. */
+private const val LARGE_TEXT_SCALE = 1.3f
+
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable
-private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
+private fun ColumnScope.ContenuDeLaPage(
+    tab: ReadingTab,
+    livre: BookOutline?,
+    chuqqah: Chuqqah?,
+    unite: Chapter?,
+    francaisRecu: Boolean,
+    choisie: Boolean?,
+) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     if (livre != null) {
@@ -1506,8 +2064,17 @@ private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, un
             )
         }
     }
-    val page = remember(unite, tab.verse, theme) {
+    if (tab.chuqqahId != null) {
+        Text(
+            "Ḥuqqah",
+            style = hebreu(RoleDHebreu.LegendeFine),
+            color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+    }
+    val page = remember(unite, chuqqah, tab.verse, theme) {
         buildAnnotatedString {
+            chuqqah?.let { append(it.excerpt(tab.verse ?: 0)) }
             val versets = unite?.verses.orEmpty()
             val debut = versets.indexOfFirst { it.n == tab.verse }.coerceAtLeast(0)
             for (v in versets.drop(debut).take(8)) {
@@ -1549,7 +2116,10 @@ private val HAUTEUR_DU_FONDU = 56.dp
 private fun PastilleEpinglee(
     tab: ReadingTab,
     livre: BookOutline?,
+    chuqqah: Chuqqah?,
     choisie: Boolean?,
+    /** La carte que la Bible reprend : le liseré épouse sa capsule (iOS #1294). */
+    active: Boolean,
     onCadre: (Rect) -> Unit,
     onClick: () -> Unit,
     menu: @Composable (Boolean, () -> Unit) -> Unit,
@@ -1557,32 +2127,41 @@ private fun PastilleEpinglee(
     val theme = LocalReadingTheme.current
     val fond = ONTColors.background(theme)
     var menuOuvert by remember { mutableStateOf(false) }
-    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
+    val enLecture = stringResource(R.string.now_reading)
+    val adresse = if (tab.chuqqahId == null) locator(tab, livre) else ""
     Box {
         Row(
             Modifier
                 .onGloballyPositioned { onCadre(it.boundsInRoot()) }
+                // Autour de la capsule, sur le fond : posé dessus, l'or se perd
+                // sur son encre claire.
+                .then(if (active) Modifier.border(2.dp, ONTColors.accent(theme), RoundedCornerShape(50)).padding(4.dp) else Modifier)
                 .clip(RoundedCornerShape(50))
                 .background(ONTColors.ink(theme))
                 .then(if (choisie == true) Modifier.border(2.dp, ONTColors.accent(theme), RoundedCornerShape(50)) else Modifier)
                 .combinedClickable(onClick = onClick, onLongClick = { if (choisie == null) menuOuvert = true })
-                .semantics { if (choisie != null) selected = choisie }
+                .semantics {
+                    if (choisie != null) selected = choisie
+                    if (active) stateDescription = enLecture
+                }
                 .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Filled.Book, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
+            val icon = if (tab.chuqqahId == null) Icons.Filled.Book else Icons.AutoMirrored.Filled.LibraryBooks
+            // Aucun or sur la capsule claire : tout y prend la couleur du nom (iOS #1297).
+            Icon(icon, null, tint = fond, modifier = Modifier.size(14.dp))
             // Récents garde la Jost ONT pour ses noms de livres — l'exception
             // de Gloire à « toute translittération en Literata » (iOS #854).
             Text(
-                livre?.ontName(LocalBookNaming.current) ?: tab.bookId,
+                tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                    ?: livre?.ontName(LocalBookNaming.current) ?: tab.bookId,
                 color = fond,
                 fontFamily = ONTFonts.displayTransliterated,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
-            Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(adresse, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
@@ -1644,9 +2223,10 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                 // de rang : le geste de la poignée n'est pas interrompu.
                 key(g.id) {
                 var menu by remember(g.id) { mutableStateOf(false) }
-                // Balayer un groupe vers la gauche le supprime (iOS #640) — jamais
-                // le principal.
+                // Balayer un groupe vers la gauche le supprime (iOS #640), vers la
+                // droite le renomme (iOS #1319) — jamais le principal.
                 val balayage = rememberSwipeToDismissBoxState()
+                val retour = rememberCoroutineScope()
                 SwipeToDismissBox(
                     modifier = Modifier
                         .onSizeChanged { hauteurs[g.id] = it.height }
@@ -1658,15 +2238,31 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                             }
                         },
                     state = balayage,
-                    onDismiss = { valeur -> if (valeur == SwipeToDismissBoxValue.EndToStart && !g.isMain) model.delete(g.id) },
-                    enableDismissFromStartToEnd = false,
+                    onDismiss = { valeur ->
+                        if (!g.isMain && valeur == SwipeToDismissBoxValue.EndToStart) model.delete(g.id)
+                        if (!g.isMain && valeur == SwipeToDismissBoxValue.StartToEnd) {
+                            renommer = g
+                            // La rangée reprend sa place : elle reste dans la liste.
+                            retour.launch { balayage.reset() }
+                        }
+                    },
+                    enableDismissFromStartToEnd = !g.isMain,
                     enableDismissFromEndToStart = !g.isMain,
                     backgroundContent = {
+                        val renames = balayage.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                        val colors = MaterialTheme.colorScheme
                         Box(
-                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp),
-                            contentAlignment = Alignment.CenterEnd,
+                            Modifier
+                                .fillMaxSize()
+                                .background(if (renames) colors.secondaryContainer else colors.error)
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = if (renames) Alignment.CenterStart else Alignment.CenterEnd,
                         ) {
-                            Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.onError)
+                            if (renames) {
+                                Icon(Icons.Filled.Edit, stringResource(R.string.rename), tint = colors.onSecondaryContainer)
+                            } else {
+                                Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = colors.onError)
+                            }
                         }
                     },
                 ) {
@@ -1842,6 +2438,9 @@ private fun Modifier.combinedClickableSiPossible(actif: Boolean, onClick: () -> 
     if (actif) this.combinedClickable(onClick = onClick, onLongClick = onLongClick) else this
 
 /** Une carte qui part : la copie animée, hors de la grille. */
+/** Une carte qui s'ouvre : d'où elle part, son image, et ce qu'on fait à l'arrivée. */
+private class Opening(val from: Rect, val picture: PagePicture?, val shift: Float, val land: () -> Unit)
+
 private class Fantome(val tab: ReadingTab, val cadre: Rect, val decalage: Float)
 
 /** La cascade d'apparition : chaque carte un peu après la précédente. */
@@ -1858,10 +2457,9 @@ private fun Apparition(rang: Int, mouvementReduit: Boolean, contenu: @Composable
 }
 
 @Composable
-private fun CarteNouvelle(onCadre: (Rect) -> Unit, onClick: () -> Unit) {
+private fun CarteNouvelle(label: String, onCadre: (Rect) -> Unit, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     val hauteurMin = (170f * LocalDensity.current.fontScale).dp
-    val nom = stringResource(R.string.new_tab)
     val encre = ONTColors.ink(theme).copy(alpha = 0.18f)
     Box(
         Modifier
@@ -1879,7 +2477,7 @@ private fun CarteNouvelle(onCadre: (Rect) -> Unit, onClick: () -> Unit) {
                 )
             }
             .clickable(onClick = onClick)
-            .semantics { contentDescription = nom },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Add, contentDescription = null, tint = ONTColors.accent(theme), modifier = Modifier.size(34.dp))
@@ -1888,7 +2486,8 @@ private fun CarteNouvelle(onCadre: (Rect) -> Unit, onClick: () -> Unit) {
 
 /** La copie d'une carte qui part vers la gauche et s'efface. */
 @Composable
-private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit) {
+private fun BoxScope.FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit) {
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val theme = LocalReadingTheme.current
     val densite = LocalDensity.current
     val x = remember { Animatable(f.decalage) }
@@ -1899,7 +2498,8 @@ private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit
     with(densite) {
         Box(
             Modifier
-                .offset { IntOffset((f.cadre.left + x.value).roundToInt(), f.cadre.top.roundToInt()) }
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset((f.cadre.left + sens * x.value).roundToInt(), f.cadre.top.roundToInt()) }
                 .width(f.cadre.width.toDp())
                 .heightIn(min = f.cadre.height.toDp())
                 .alpha(1f - (-x.value / f.cadre.width).coerceIn(0f, 1f) * 0.6f)
@@ -1911,7 +2511,15 @@ private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit
 
 /** La surface couleur de page qui grandit de la carte jusqu'à l'écran. */
 @Composable
-private fun SurfaceQuiSOuvre(depuis: Rect, ecran: Rect?, couleur: androidx.compose.ui.graphics.Color, arrivee: () -> Unit) {
+private fun SurfaceQuiSOuvre(
+    depuis: Rect,
+    ecran: Rect?,
+    couleur: androidx.compose.ui.graphics.Color,
+    picture: PagePicture?,
+    /** De combien l'image finit au-dessus du haut de l'écran, comme sur la page. */
+    shift: Float,
+    arrivee: () -> Unit,
+) {
     val cible = ecran ?: return
     val densite = LocalDensity.current
     val avance = remember { Animatable(0f) }
@@ -1928,9 +2536,20 @@ private fun SurfaceQuiSOuvre(depuis: Rect, ecran: Rect?, couleur: androidx.compo
             Modifier
                 .offset { IntOffset(gauche.roundToInt(), haut.roundToInt()) }
                 .width(mix(depuis.width, cible.width).toDp())
-                .heightIn(min = mix(depuis.height, cible.height).toDp())
+                .height(mix(depuis.height, cible.height).toDp())
                 .clip(RoundedCornerShape((ONTRadius.card.value * (1f - a)).dp))
-                .background(couleur),
+                .background(couleur)
+                // L'image part de la coupe de la carte et rejoint le haut de la page.
+                .drawWithContent {
+                    val page = picture ?: return@drawWithContent
+                    val scale = size.width / page.image.width
+                    val offset = -page.headroomShare * size.width * (1f - a) + shift * a
+                    drawImage(
+                        page.image,
+                        dstOffset = IntOffset(0, offset.roundToInt()),
+                        dstSize = IntSize(size.width.roundToInt(), (page.image.height * scale).roundToInt()),
+                    )
+                },
         )
     }
 }
@@ -1950,31 +2569,32 @@ private fun MenuDeLaCapsule(
     onRemiseAuSommaire: () -> Unit,
 ) {
     val contexte = LocalContext.current
-    val tous = model.current.tabs
+    val tous = ui.shown(model)
     val rouge = MaterialTheme.colorScheme.error
+    val gold = ONTColors.accent(LocalReadingTheme.current)
     var tri by remember { mutableStateOf(false) }
     DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.manage_groups)) },
-            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+            leadingIcon = { Icon(Icons.Filled.FilterNone, null, tint = gold) },
             onClick = { fermer(); ui.managingGroups = true },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.select_tabs)) },
-            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null, tint = gold) },
             enabled = tous.isNotEmpty(),
             onClick = { fermer(); ui.selection = emptySet() },
         )
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(R.string.sort_by)) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, tint = gold) },
             enabled = tous.size >= 2,
             onClick = { tri = true },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.copy_references)) },
-            leadingIcon = { Icon(Icons.Filled.Link, null) },
+            leadingIcon = { Icon(Icons.Filled.Link, null, tint = gold) },
             enabled = tous.isNotEmpty(),
             onClick = { fermer(); copier(contexte, tous.joinToString("\n\n") { reference(it, ctx) }) },
         )
@@ -1985,34 +2605,53 @@ private fun MenuDeLaCapsule(
             enabled = tous.isNotEmpty(),
             onClick = {
                 fermer()
-                model.closeAll()
-                onRemiseAuSommaire()
+                model.close(tous.map { it.id }.toSet())
+                if (model.hasNoCorpusTab()) onRemiseAuSommaire()
             },
         )
     }
-    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.canon_order)) },
-            leadingIcon = { Icon(Icons.Outlined.Book, null) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.opening_order)) },
-            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
-        )
+    MenuTri(ouvert && tri, model) { tri = false; fermer() }
+}
+
+/** Le trait d'or et sa lueur. */
+private fun goldStroke(gold: Color, width: Float, glow: Float): android.graphics.Paint =
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = width
+        color = gold.toArgb()
+        setShadowLayer(glow, 0f, 0f, gold.copy(alpha = 0.55f).toArgb())
+    }
+
+/** La lueur autour de la carte qui porte le liseré, hors de son rognage. */
+private fun Modifier.goldGlow(gold: Color): Modifier = drawWithCache {
+    val width = 2.dp.toPx()
+    val radius = ONTRadius.card.toPx()
+    val paint = goldStroke(gold, width, 8.dp.toPx())
+    onDrawBehind {
+        drawIntoCanvas {
+            it.nativeCanvas.drawRoundRect(width / 2, width / 2, size.width - width / 2, size.height - width / 2, radius, radius, paint)
+        }
     }
 }
 
 /**
- * Le liseré de l'onglet actif — **un seul**, dessiné par la page sur le cadre
- * de la carte active : 2 dp d'or et une lueur or à 55 %, rayon 8.
+ * Le liseré de l'onglet actif, 2 dp d'or et une lueur or à 55 %. **Posé, c'est
+ * sa carte qui le porte** : il la suit sous l'appui, le balayage et le menu
+ * (iOS #1334). La page ne le dessine que pendant le trajet.
  *
  * Quand l'actif change, il glisse de l'ancienne carte à la nouvelle (ressort
  * 0,6 s, rebond 0,25 : raideur (2π / 0,6)² ≈ 110, amortissement 0,75).
  * Le défilement, lui, ne s'anime pas : le liseré suit la carte au pixel.
  */
 @Composable
-private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementReduit: Boolean) {
+private fun LisereActif(
+    id: String?,
+    cible: Rect?,
+    fenetre: Rect?,
+    /** La carte qui le porte au repos ; `null` tant qu'il voyage. */
+    resting: MutableState<String?>,
+    mouvementReduit: Boolean,
+) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     val densite = LocalDensity.current
@@ -2020,15 +2659,10 @@ private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementRedu
     var dernier by remember { mutableStateOf<String?>(null) }
     var visible by remember { mutableStateOf(false) }
     var enVol by remember { mutableStateOf(false) }
-    // Il apparaît en fondu, au rythme de la cascade des cartes.
-    val opacite = remember { Animatable(0f) }
-    LaunchedEffect(visible) {
-        if (visible) opacite.animateTo(1f, if (mouvementReduit) snap() else tween(250)) else opacite.snapTo(0f)
-    }
-
     LaunchedEffect(id, cible) {
         if (id == null || cible == null) {
             visible = false
+            resting.value = null
             dernier = id
             return@LaunchedEffect
         }
@@ -2036,27 +2670,22 @@ private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, mouvementRedu
         dernier = id
         if ((change && visible && !mouvementReduit) || enVol) {
             enVol = true
+            resting.value = null
             position.animateTo(cible, spring(dampingRatio = 0.75f, stiffness = 110f))
             enVol = false
         } else {
             position.snapTo(cible)
             visible = true
         }
+        resting.value = id
     }
 
-    if (!visible) return
+    if (!visible || resting.value == id) return
     val rayon = with(densite) { ONTRadius.card.toPx() }
     val trait = with(densite) { 2.dp.toPx() }
     val lueur = with(densite) { 8.dp.toPx() }
-    val pinceau = remember(or, trait, lueur) {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = trait
-            color = or.toArgb()
-            setShadowLayer(lueur, 0f, 0f, or.copy(alpha = 0.55f).toArgb())
-        }
-    }
-    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = opacite.value }) {
+    val pinceau = remember(or, trait, lueur) { goldStroke(or, trait, lueur) }
+    Canvas(Modifier.fillMaxSize()) {
         val r = position.value
         val bord = fenetre
         // Hors de la grille (sous le titre, sous la barre), il ne se montre pas.

@@ -1,10 +1,48 @@
 [
   {
-    "channel": "app-store",
-    "version": "1.1.0",
+    "channel": "beta",
+    "version": "1.1.1",
+    "date": "2027-01-02",
     "platforms": [
       "ios",
       "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Récents devient « Lectures »",
+        "text": "Sur iPhone et iPad. Chaque carte montre la page où vous en étiez, et un sélecteur sépare le Corpus des Ḥuqqot."
+      },
+      {
+        "title": "D’un groupe à l’autre",
+        "text": "Glissez la page, ou la pastille en bas de l’écran. Tirez après le dernier groupe pour en créer un. Dans la liste des groupes, balayez une ligne pour renommer ou supprimer."
+      },
+      {
+        "title": "Retrouver sa place",
+        "text": "Chaque groupe se rouvre là où vous l’aviez laissé. Les lectures se trient par dernière ouverture."
+      },
+      {
+        "title": "Les boutons répondent",
+        "text": "Sur iPhone et iPad, ils cèdent sous le doigt dès le contact. Dites-nous si l’un d’eux répond mal, ou si une liste cesse de défiler."
+      },
+      {
+        "title": "Les passages d’une fiche",
+        "text": "Ils portent le nom du livre, mettent le mot en évidence, et s’ouvrent au verset quand on les touche."
+      },
+      {
+        "title": "Les tableaux des ḥuqqot",
+        "text": "Ils se lisent en deux colonnes."
+      },
+      {
+        "title": "Sur Mac",
+        "text": "Les sélecteurs répondent de nouveau à la souris."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.1.0",
+    "platforms": [
+      "ios"
     ],
     "highlights": [
       {

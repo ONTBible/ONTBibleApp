@@ -1107,7 +1107,7 @@
     },
     {
       "name": "recents",
-      "ios": "Récents"
+      "ios": "Lectures"
     },
     {
       "name": "new_group",
@@ -1119,7 +1119,7 @@
     },
     {
       "name": "close_all_tabs",
-      "ios": "Fermer tous les onglets"
+      "ios": "Tout retirer"
     },
     {
       "name": "options",
@@ -1135,11 +1135,27 @@
     },
     {
       "name": "close_tab",
-      "ios": "Fermer l'onglet"
+      "ios": "Retirer la lecture"
+    },
+    {
+      "name": "corpus",
+      "ios": "Corpus"
+    },
+    {
+      "name": "cards_to_show",
+      "ios": "Lectures à montrer"
+    },
+    {
+      "name": "recents_huqqot_hint",
+      "ios": "Les ḥuqqot que l'on ouvre se retrouvent ici."
+    },
+    {
+      "name": "choose_huqqah",
+      "ios": "Choisir une ḥuqqah"
     },
     {
       "name": "new_tab",
-      "ios": "Nouvel onglet"
+      "ios": "Nouvelle lecture"
     },
     {
       "name": "recents_hint",
@@ -1167,7 +1183,7 @@
     },
     {
       "name": "select_tabs",
-      "ios": "Sélectionner des onglets"
+      "ios": "Sélectionner des lectures"
     },
     {
       "name": "move_to_ellipsis",
@@ -1183,7 +1199,7 @@
     },
     {
       "name": "close_other_tabs",
-      "ios": "Fermer les autres onglets"
+      "ios": "Retirer les autres lectures"
     },
     {
       "name": "manage_groups",
@@ -1202,8 +1218,16 @@
       "ios": "Ordre du canon"
     },
     {
-      "name": "opening_order",
-      "ios": "Ordre d'ouverture"
+      "name": "last_opened",
+      "ios": "Dernière ouverture"
+    },
+    {
+      "name": "date_added",
+      "ios": "Date d'ajout"
+    },
+    {
+      "name": "manual_order",
+      "ios": "Manuel"
     },
     {
       "name": "done",
@@ -1223,7 +1247,7 @@
     },
     {
       "name": "tab_groups",
-      "ios": "Groupes d'onglets"
+      "ios": "Groupes"
     },
     {
       "name": "edit",
@@ -1247,15 +1271,15 @@
     },
     {
       "name": "new_group_with_open_tabs",
-      "ios": "Nouveau groupe avec les onglets ouverts"
+      "ios": "Nouveau groupe avec ces lectures"
     },
     {
       "name": "make_active",
-      "ios": "Mettre en lecture"
+      "ios": "En faire la lecture en cours"
     },
     {
       "name": "search_in_tabs",
-      "ios": "Rechercher dans les onglets"
+      "ios": "Rechercher dans les lectures"
     },
     {
       "name": "clear",
@@ -1682,6 +1706,10 @@
       "ios": "Personnes"
     },
     {
+      "name": "lexicon_figures",
+      "ios": "Figures"
+    },
+    {
       "name": "lexicon_places",
       "ios": "Lieux"
     },
@@ -1771,11 +1799,11 @@
     },
     {
       "name": "whats_new_groups_title",
-      "ios": "Des groupes dans Récents"
+      "ios": "Des groupes dans Lectures"
     },
     {
       "name": "whats_new_groups_text",
-      "ios": "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur."
+      "ios": "Rangez vos lectures en groupes, et remettez à sa place celle que vous avez retirée par erreur."
     },
     {
       "name": "whats_new_all_updates",
@@ -1824,6 +1852,10 @@
     {
       "name": "nature_person",
       "ios": "Personne"
+    },
+    {
+      "name": "nature_figure",
+      "ios": "Figure"
     },
     {
       "name": "nature_place",
@@ -1935,11 +1967,11 @@
     },
     {
       "name": "tab_closed",
-      "ios": "Onglet fermé"
+      "ios": "Lecture retirée"
     },
     {
       "name": "tabs_closed",
-      "ios": "%lld onglets fermés"
+      "ios": "%lld lectures retirées"
     },
     {
       "name": "group_deleted",
@@ -1976,6 +2008,82 @@
     {
       "name": "external_bible_note",
       "ios": "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans l'application, YouVersion s'ouvre sur son site ; Bible Strong doit être installée."
+    },
+    {
+      "name": "entry_heading_how_we_know",
+      "ios": "D'où nous le savons"
+    },
+    {
+      "name": "entry_heading_pronunciation",
+      "ios": "Prononciation"
+    },
+    {
+      "name": "entry_heading_forms",
+      "ios": "Formes"
+    },
+    {
+      "name": "entry_heading_what_the_word_says",
+      "ios": "Ce que le mot dit"
+    },
+    {
+      "name": "entry_heading_see_also",
+      "ios": "Voir aussi"
+    },
+    {
+      "name": "entry_heading_same_name",
+      "ios": "Le même nom"
+    },
+    {
+      "name": "entry_heading_in_greek",
+      "ios": "En grec"
+    },
+    {
+      "name": "entry_heading_corpus_use",
+      "ios": "Ce que le corpus en fait"
+    },
+    {
+      "name": "entry_heading_text_use",
+      "ios": "Ce que le texte en fait"
+    },
+    {
+      "name": "entry_heading_singular",
+      "ios": "Le singulier"
+    },
+    {
+      "name": "entry_heading_plural",
+      "ios": "Le pluriel"
+    },
+    {
+      "name": "entry_heading_plural_meaning",
+      "ios": "Ce que le pluriel dit"
+    },
+    {
+      "name": "entry_heading_where_found_feminine",
+      "ios": "Où elle se trouve"
+    },
+    {
+      "name": "entry_heading_where_found_masculine",
+      "ios": "Où il se trouve"
+    },
+    {
+      "name": "entry_heading_where_found_neuter",
+      "ios": "Où cela se trouve"
+    },
+    {
+      "name": "entry_heading_where_it_is",
+      "ios": "Où c'est"
+    },
+    {
+      "name": "entry_heading_name_book",
+      "ios": "Le livre qui porte son nom"
+    },
+    {
+      "name": "entry_heading_city",
+      "ios": "La ville"
+    },
+    {
+      "name": "entry_heading_the_name",
+      "ios": "Le %@"
     }
   ]
 }

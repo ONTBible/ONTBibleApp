@@ -129,7 +129,7 @@ public struct ComptesLies: View {
                 etat(fournisseur, estLie: estLie)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
         // **`allowsHitTesting` et non `.disabled`.**
         //
         // `.disabled` grise tout le contenu — et la ligne **liée**, qui est le

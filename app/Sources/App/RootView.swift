@@ -254,10 +254,16 @@ struct RootView: View {
             guard let position, router.admits(positionIn: position.chapterId) else { return }
             if router.opensInNewTab {
                 router.opensInNewTab = false
-                recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+                recents.open(
+                    bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
             } else {
-                recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+                recents.follow(
+                    bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
             }
+        }
+        // Un onglet neuf porte déjà sa date : l'actif n'est pas encore lui.
+        .onChange(of: router.chapterOnScreen, initial: true) { _, chapter in
+            if chapter != nil, !router.opensInNewTab { recents.enterActiveTab() }
         }
         .ontBriefMessages(messages)
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
@@ -514,7 +520,7 @@ private struct AccountButton: View {
                 .frame(width: diameter, height: diameter)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(FloatingGlass())
         .accessibilityLabel(Text("Compte"))
     }
@@ -620,7 +626,7 @@ private struct LigneDuCompte: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontLigne)
     }
 }
 
@@ -751,7 +757,7 @@ private struct OngletsFixes: TabContent {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
         }
         // Les passages ouverts et leurs groupes. Voir `RecentsTab`.
-        Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
+        Tab("Lectures", systemImage: "book.pages.fill", value: Router.TabID.recents) {
             AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {

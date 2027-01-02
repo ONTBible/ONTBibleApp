@@ -18,59 +18,100 @@ import SwiftUI
 ///   change sous le doigt ;
 /// - au lâcher, la lentille se pose sur lui et la capsule se rétracte.
 struct GroupSwitcherBar<CapsuleMenu: View>: View {
-    /// La page montrée, en indice fractionnaire : la barre la mène pendant le
-    /// geste, et la pose sur le groupe choisi au lâcher.
-    @Binding var pagePosition: Double
-    @Binding var isSwitching: Bool
+    /// La page montrée : la barre la mène pendant son geste, et la suit quand
+    /// le doigt glisse sur la page elle-même.
+    let pager: GroupPager
     let newTab: () -> Void
     let done: () -> Void
     /// Toucher le groupe déjà choisi ouvre « Gérer les groupes », comme Safari.
     let manageGroups: () -> Void
+    /// Lâchée après le dernier groupe : Récents y fait naître le suivant, ou
+    /// ramène la page.
+    let releasePastTheLast: () -> Void
     /// **En sélection, la barre reste, élargie** : son `+` et son `✓` partent
     /// sur les côtés, le groupe courant au centre — exactement l'état du
     /// défilement, et aux mêmes temps (vidéo de Gloire, 20 h 45, 60 i/s : le
     /// `+` y revient de 49 à 187 px en 0,6 s, la courbe du lâcher).
     let isSelecting: Bool
-    /// L'appui long sur la capsule — le menu de Safari, que Récents compose.
+    /// Le menu de l'appui long, que Récents compose — en actions pour
+    /// VoiceOver, et tel quel sur Mac.
     let capsuleMenu: () -> CapsuleMenu
+    #if os(iOS)
+        /// Le même, pour le bouton de la pastille.
+        private var lensMenu: @MainActor () -> UIMenu = { UIMenu() }
+    #endif
 
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     private var spacing = ONTSpacing()
 
     init(
-        pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
+        pager: GroupPager,
         newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
+        releasePastTheLast: @escaping () -> Void = {},
         isSelecting: Bool = false, @ViewBuilder capsuleMenu: @escaping () -> CapsuleMenu
     ) {
-        _pagePosition = pagePosition
-        _isSwitching = isSwitching
+        self.pager = pager
         self.newTab = newTab
         self.done = done
         self.manageGroups = manageGroups
+        self.releasePastTheLast = releasePastTheLast
         self.isSelecting = isSelecting
         self.capsuleMenu = capsuleMenu
     }
 
+    #if os(iOS)
+        func lensMenu(_ menu: @escaping @MainActor () -> UIMenu) -> Self {
+            var bar = self
+            bar.lensMenu = menu
+            return bar
+        }
+    #endif
+
     /// Entrer en sélection ouvre la barre comme un geste ; en sortir la
     /// referme comme un lâcher — la capsule d'abord, la translation ensuite.
     private func followSelection(_ selecting: Bool) {
+        if selecting { open() } else { close(after: 0) }
+    }
+
+    private func open() {
         gestureNumber += 1
-        if selecting {
-            withAnimation(spring) {
-                isExpanded = true
-                holdsCenter = true
-                heldOffset = nil
-            }
-        } else {
-            let number = gestureNumber
+        withAnimation(spring) {
+            isExpanded = true
+            isCentered = true
+        }
+    }
+
+    /// **Trois temps, pas un** — mesurés à 60 i/s sur la vidéo de Gloire
+    /// (18 h 23) : au lâcher (4,78 s) le groupe se pose au centre ; la capsule
+    /// se rétracte de 5,70 à 6,30 s, le groupe toujours au centre ; puis la
+    /// rangée glisse de 6,15 à 6,83 s (mi-course en 0,13 s, 90 % en 0,32 s :
+    /// ressort de 0,52 s).
+    ///
+    /// Des changements d'état **successifs**, à échéances absolues comptées
+    /// depuis le lâcher : `withAnimation(…delay:)` change l'état tout de suite
+    /// et ne retarde que le dessin, et la translation se mêlait à la
+    /// rétractation ; des `sleep` mis bout à bout, eux, dérivaient.
+    private func close(after pause: Int = 720) {
+        // En sélection, elle reste élargie : rien ne se rétracte.
+        guard !isSelecting else { return }
+        gestureNumber += 1
+        guard isExpanded else {
+            // Touchée entre deux temps : il ne reste que le dernier.
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { isCentered = false }
+            return
+        }
+        let number = gestureNumber
+        let release = ContinuousClock.now
+        Task { @MainActor in
+            try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : pause))
+            guard number == gestureNumber else { return }
             withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 450))
-                guard number == gestureNumber, scrollDX == nil else { return }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { holdsCenter = false }
-            }
+            try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : pause + 650))
+            guard number == gestureNumber else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { isCentered = false }
         }
     }
 
@@ -79,43 +120,70 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// reste au centre** ; ce sont les noms qui défilent dessous, en suivant
     /// le doigt. Un simple toucher choisit le groupe touché ; l'appui long
     /// ouvre le menu.
-    @State private var scrollDX: CGFloat?
+    /// Où était la rangée quand le doigt a commencé à glisser ; `nil` hors du
+    /// glissement.
+    @State private var dragStart: CGFloat?
+    /// Le geste part du dernier groupe : tirer plus loin en crée un. Parti
+    /// d'un autre, un grand geste s'arrête au dernier, comme avant.
+    @State private var canPullPastTheLast = false
+    /// Ce que la rangée dépasse, freinée, au bout des groupes.
+    @State private var overscroll: CGFloat = 0
     /// Vrai tant que le doigt est posé ; revient à faux même quand le système
     /// annule le geste.
     @GestureState private var isTouching = false
+    /// Le doigt posé, su **un dixième de seconde avant** `isTouching` : ce qui
+    /// se voit part d'ici, ce qui agit part du geste.
+    @State private var isFingerDown = false
+    /// **Un toucher bref se voit en entier** : le doigt parti, la pastille
+    /// finit de gonfler avant de se rétracter (Gloire, 1/01/27). Chaque
+    /// contact prend un numéro ; un autre doigt annule la rétractation.
+    @State private var isDeflating = false
+    /// Le doigt tient en place depuis assez longtemps pour vouloir le menu.
+    @State private var isHoldConfirmed = false
+    @State private var touchNumber = 0
+    @State private var inflatedAt = ContinuousClock.now
     /// **Deux temps, dans l'ordre de Safari** (60 i/s) : la pastille gonfle
     /// d'abord en lentille, puis la capsule s'élargit ; au lâcher, la lentille
     /// se dégonfle, puis la capsule se rétracte.
     @State private var isLensShown = false
+    /// Le doigt encore posé a ouvert le menu.
+    @State private var isMenuOpened = false
+    #if os(iOS)
+        @State private var menuPresenter = LensMenu.Presenter()
+    #endif
+    private static var menuAnchorHeight: CGFloat { 12 }
     @State private var isExpanded = false
     /// **La capsule reste large ~1 s après le lâcher**, mesuré sur les trois
     /// gestes de la vidéo de Safari (0,7 à 1,3 s) ; un nouveau geste pendant
     /// ce temps la garde ouverte. Chaque geste prend un numéro : la
     /// rétractation attendue n'a lieu que si aucun autre n'a commencé.
     @State private var gestureNumber = 0
-    /// **La rangée reste où le doigt l'a laissée**, le temps d'une pause : après
-    /// un toucher ou un lâcher, elle ne se recale qu'avec la rétractation de
-    /// la capsule (Gloire, vidéo du 11/12/26 contre celle de Safari, à 60 i/s).
-    @State private var heldOffset: CGFloat?
-    /// **Le groupe tenu au centre**, après un lâcher — recalculé à chaque
-    /// instant, et non figé en chiffre : quand la capsule rétrécit, son centre
-    /// bouge dans son propre repère, et un décalage figé ferait dériver le nom.
-    @State private var holdsCenter = false
+    /// **Le groupe tenu au centre**, pendant un geste et un moment après ; au
+    /// repos, la rangée se cale contre ses bords.
+    @State private var isCentered = false
     /// La largeur de toute la barre, boutons compris : de quoi borner la
     /// capsule au repos et élargie.
     @State private var barWidth: CGFloat = 0
-    /// Le rythme du prochain changement de groupe : 0,32 s pour un toucher
-    /// (mesuré chez Safari), celui des pages sinon.
-    @State private var rowAnimation: Animation? = ONTMouvement.pageDeGroupe
+    /// Où tombe son milieu à l'écran, pour lire un toucher.
+    @State private var barMiddle: CGFloat = 0
     /// **La taille du verre**, distincte du grossissement des noms : au
     /// lâcher, chez Safari, le verre passe 6 % sous sa taille de repos et
     /// revient (369 → 211 → 225 px en 0,43 s, vidéo de 18 h 40), alors que les
     /// noms se rétractent d'un trait.
     @State private var glassLift: CGFloat = 1
+    /// Le doigt la tire : elle prend alors la largeur minimale de Safari.
+    @State private var isLensPulled = false
+    /// Le doigt, depuis le milieu de la barre et dans le sens de la lecture.
+    @State private var touchPoint: CGFloat = 0
+    /// **La pastille s'étire comme une goutte** vers où va le doigt, de −1 à
+    /// 1, et reprend sa forme dès qu'il s'arrête (Gloire, 1/01/27 : « une
+    /// interface organique »).
+    @State private var stretch: CGFloat = 0
+    @State private var stretchRelease: Task<Void, Never>?
 
-    /// **×1,14** : la pastille et toute la rangée des noms grossissent
-    /// ensemble au départ du geste — mesuré sur Safari, la pastille passe de
-    /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
+    /// **×1,14** : la pastille et le nom qu'elle porte grossissent ensemble
+    /// au départ du geste — mesuré sur Safari, la pastille passe de 370 à
+    /// 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
     private static var lift: CGFloat { GroupSwitcherMetrics.lift }
     private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
@@ -125,12 +193,6 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// tuait (Gloire, 11 décembre 2026). Une largeur ne dépend que du texte ;
     /// les centres se calculent.
     @State private var widths: [UUID: CGFloat] = [:]
-    @State private var trackWidth: CGFloat = 0
-    /// Le groupe sur lequel la rangée reste centrée pendant le glissement :
-    /// les libellés ne fuient pas sous le doigt quand le courant change, et
-    /// restent centrés pendant que la capsule s'élargit.
-    @State private var anchor: UUID?
-
     /// **46 pt, fixes — la barre de Safari**, mesurée sur la capture de
     /// Gloire : 137 px à l'échelle 3. Elle ne grandit pas avec la taille du
     /// texte ; ses libellés, si. À 48 pt suivant Dynamic Type, la nôtre
@@ -164,7 +226,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         // les mêmes bords.
         ZStack {
             HStack {
-                RoundGlassButton(systemImage: "plus", label: Text("Nouvel onglet"), action: newTab)
+                RoundGlassButton(systemImage: "plus", label: Text("Nouvelle lecture"), action: newTab)
                     // Dans la cascade d'apparition de Récents : `+`, la
                     // capsule, puis `✓`.
                     .ontApparition(0)
@@ -182,11 +244,11 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // navigation rétrécit ; élargie pendant le geste, elle garde
                 // 40 pt du bord (40,7 mesurés).
                 .frame(width: barWidth > 0 ? capsuleWidth : nil)
-                .animation(rowAnimation, value: recents.current.id)
                 .ontApparition(1)
                 .zIndex(1)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { barMiddle = $0 }
         // **36 pt du bord**, comme Safari (le `+` y est centré à 60 pt) :
         // à 16, la barre était plus large que la sienne.
         .padding(.horizontal, barInset)
@@ -195,7 +257,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         .padding(.bottom, spacing.l)
         // Pas d'animation implicite ici : elle écrasait les deux temps
         // explicites, mesurés sur Safari — le retour durait 0,2 s au lieu de 0,6.
-        .sensoryFeedback(.selection, trigger: recents.current.id)
+        .sensoryFeedback(.selection, trigger: pager.nearest) { _, _ in dragStart != nil || pager.isSwipingPage }
+        .onChange(of: pager.isSwipingPage) { _, isSwiping in if isSwiping { open() } else { close() } }
     }
 
     // MARK: - La capsule
@@ -207,53 +270,180 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         return min(0.12, GroupRowLayout.restingFade / width)
     }
 
+    /// **L'appui long** : un demi-seconde sans glisser, et le menu sort de la
+    /// pastille, qui se dégonfle (0,55 s chez Safari).
+    private func waitForLongPress() {
+        #if os(iOS)
+            let number = gestureNumber
+            var isHeld: Bool { isFingerDown && isLensShown && dragStart == nil && number == gestureNumber }
+            menuPresenter.prepareFeedback()
+            Task { @MainActor in
+                // Assez pour ne pas vibrer à chaque toucher, assez peu pour
+                // répondre aussitôt à qui maintient (Gloire, 1/01/27).
+                try? await Task.sleep(for: .milliseconds(120))
+                guard isHeld else { return }
+                isHoldConfirmed = true
+                menuPresenter.confirmHold()
+                // Elle continue de se remplir jusqu'au menu : tant que le
+                // doigt tient, quelque chose avance.
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.42)) {
+                    glassLift = GroupSwitcherMetrics.fullestLift
+                }
+                try? await Task.sleep(for: .milliseconds(380))
+                guard isHeld else { return }
+                isMenuOpened = true
+                menuPresenter.present()
+                settle(on: pager.heading)
+            }
+        #endif
+    }
+
     /// Rend la barre à son repos, quel que soit le geste resté en suspens.
     ///
     /// Sans cela, une position tenue sous le doigt survivait à la liste qui
     /// l'avait vue naître : après un groupe créé ou supprimé, la pastille se
     /// dessinait sur le `+` ou sur le `✓` (#1095).
-    private func settle() {
+    private func settle(on rank: Int) {
         gestureNumber += 1
-        isSwitching = false
+        touchNumber += 1
+        isDeflating = false
+        pager.settle(on: rank)
         withAnimation(spring) {
-            scrollDX = nil
-            anchor = nil
-            heldOffset = nil
+            dragStart = nil
+            overscroll = 0
             isLensShown = false
-            glassLift = 1
             isExpanded = isSelecting
-            holdsCenter = isSelecting
+            isCentered = isSelecting
+        }
+        relax()
+        withAnimation(glassRebound) {
+            glassLift = 1
+            isLensPulled = false
         }
     }
 
+    /// Le verre qui se dégonfle : 0,24 s jusqu'au creux, sous sa taille de
+    /// repos, posé à 0,43 s.
+    private var glassRebound: Animation? { reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41) }
+
+    /// **Le doigt se pose : la lentille gonfle** — chez Safari, avant tout
+    /// défilement. Un simple toucher la fait gonfler puis dégonfler : c'est le
+    /// rebond de la pastille.
+    private func inflate() {
+        gestureNumber += 1
+        touchNumber += 1
+        isDeflating = false
+        inflatedAt = .now
+        // La page encore en route s'arrête sous le doigt.
+        pager.hold()
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.13, bounce: 0)) { isLensShown = true }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.45)) {
+            glassLift = GroupSwitcherMetrics.contactLift
+            isLensPulled = false
+        }
+    }
+
+    /// **Un toucher bref** : elle gonfle jusqu'au bout, se rétracte sous sa
+    /// taille, puis revient. Rien de tel après un glissement, où l'élan dit
+    /// déjà que le geste est compris.
+    private func deflateAfterTap() {
+        let number = touchNumber
+        isDeflating = true
+        Task { @MainActor in
+            try? await Task.sleep(until: inflatedAt + .milliseconds(reduceMotion ? 0 : 190))
+            guard number == touchNumber else { return }
+            isDeflating = false
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = false }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+                glassLift = GroupSwitcherMetrics.shrunkLift
+            }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 140))
+            guard number == touchNumber else { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.55)) { glassLift = 1 }
+        }
+    }
+
+    private func fingerMoved(isDown: Bool, to location: CGPoint) {
+        isFingerDown = isDown
+        guard isDown else {
+            // Un toucher que le système a pris pour lui n'arrive jamais au
+            // geste : sans cela, la pastille resterait gonflée.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !isFingerDown, !isTouching, isLensShown else { return }
+                settle(on: pager.heading)
+            }
+            return
+        }
+        touchPoint = readingDirection * (location.x - barMiddle)
+        // **Un doigt neuf repart de zéro.** Le système annonce parfois la fin
+        // d'un geste en retard, au toucher suivant : la barre se croyait encore
+        // sous son menu, et un appui long sur deux ne comptait pas.
+        isMenuOpened = false
+        isHoldConfirmed = false
+        dragStart = nil
+        inflate()
+        waitForLongPress()
+    }
+
+    private func follow(_ value: DragGesture.Value) {
+        touchPoint = readingDirection * (value.location.x - barMiddle)
+        guard !reduceMotion, dragStart != nil else { return }
+        let pace = readingDirection * value.velocity.width / GroupSwitcherMetrics.fullStretchVelocity
+        withAnimation(.interactiveSpring(duration: 0.16)) { stretch = min(max(pace, -1), 1) }
+        stretchRelease?.cancel()
+        // Un doigt arrêté n'envoie plus rien : sans cette attente, la goutte
+        // resterait étirée.
+        stretchRelease = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            relax()
+        }
+    }
+
+    private func relax() {
+        stretchRelease?.cancel()
+        guard stretch != 0 else { return }
+        withAnimation(.spring(duration: 0.45, bounce: 0.5)) { stretch = 0 }
+    }
+
+    /// Ce dont la pastille penche vers le doigt.
+    private var lean: CGFloat { stretch * GroupSwitcherMetrics.farthestLean }
+
+    private var currentRank: Int {
+        recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0
+    }
+
+    /// Du milieu de la barre au milieu de la pastille.
+    private func lensOffset(in width: CGFloat) -> CGFloat {
+        isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - rowCenter(at: pager.position))
+    }
+
     private var capsule: some View {
-        GeometryReader { box in
-            let width = box.size.width
-            // Le doigt se lit par rapport à la rangée du départ (`base`) : la
-            // rangée qui défile ne change pas, sous lui, ce qu'il désigne.
-            let base = centeredOffset(on: anchor ?? recents.current.id, in: width)
-            // Pendant le geste, la rangée suit le défilement ; au repos, elle
-            // se recentre en ressort sur le groupe courant.
-            let offset = scrollDX.map { base + $0 }
-                ?? (holdsCenter ? centeredOffset(on: recents.current.id, in: width) : nil)
-                ?? heldOffset ?? layout.restingOffset(in: width)
+        // **La capsule est une fenêtre, et rien n'est accroché à ses bords** :
+        // la rangée tient sur toute la barre, centrée comme elle. Posés depuis
+        // le bord, les noms sautaient de 40 pt quand le doigt reprenait la
+        // barre en pleine fermeture (film du 1/01/27).
+        let width = barWidth > 0 ? capsuleWidth : 0
+        return Color.clear.overlay {
+            // **Tout découle de la position de la page** : les noms, la
+            // pastille et la page avancent du même pas, qu'on les mène de la
+            // barre ou de la page, sous le doigt comme dans l'élan (#1305).
+            let center = rowCenter(at: pager.position)
+            let held = -center
+            // À part, pour s'animer seul quand la rangée se centre ou se cale.
+            let rest = lensOffset(in: width)
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
-            let lensLabelWidth = min(widths[recents.current.id] ?? 80, layout.longestName)
-            // La pastille sur le groupe courant, là où la rangée calée le met.
-            let pillX = (centers[recents.current.id] ?? width / 2) + offset
-            ZStack(alignment: .leading) {
-                labels(measured: true)
-                    .offset(x: offset)
-                    .animation(rowAnimation, value: recents.current.id)
-                    .frame(width: width, height: box.size.height, alignment: .leading)
-                    // Autour du centre, où se tient la lentille : le nom choisi
-                    // y reste, et ses voisins s'écartent.
-                    .scaleEffect(lift, anchor: .center)
-            }
-            .frame(width: width, height: box.size.height, alignment: .leading)
-            .clipped()
+            let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupLens
+            row(measured: true, held: held)
+                .frame(width: barWidth, height: height)
+                // **Placée comme sa copie dans la loupe**, en un seul bloc :
+                // sans quoi elle saute à sa place pendant que la copie y
+                // glisse, et le nom se voit en double au bord.
+                .geometryGroup()
+                .modifier(AnimatedShift(x: rest))
             // Les voisins coupés en fondu aux bords, comme Safari.
             .mask(
                 LinearGradient(
@@ -262,7 +452,18 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                         .init(color: .black, location: edgeFade(in: width)),
                         .init(color: .black, location: 1 - edgeFade(in: width)),
                         .init(color: .clear, location: 1),
-                    ], startPoint: .leading, endPoint: .trailing)
+                    ], startPoint: .leading, endPoint: .trailing
+                )
+                // **La pastille est une loupe** : elle seule montre ce qu'elle
+                // recouvre, grossi. Autour, rien ne change de taille (Safari,
+                // vidéo de Gloire du 1/01/27, 19 h 37).
+                .overlay {
+                    lensShape(selectedWidth: lensLabelWidth)
+                        .modifier(LensPlace(rest: rest, lean: lean))
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .frame(width: width)
             )
             // **La lentille, fixe au centre**, hors du masque : un peu plus
             // haute que la capsule, du verre, et dessus la rangée elle-même,
@@ -271,39 +472,62 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // **Toujours là, gonflée ou dégonflée** : une vue retirée se
                 // fige dans son dernier état pendant sa sortie, et la copie des
                 // noms restait en arrière de la rangée — les noms se doublaient.
-                lens(width: width, offset: offset, selectedWidth: lensLabelWidth,
-                     x: scrollDX == nil ? pillX : width / 2)
+                lens(held: held, rest: rest, selectedWidth: lensLabelWidth)
                     .allowsHitTesting(false)
             }
+            // Le doigt ne la prend que sur elle-même : au-delà, `+` et `✓`.
+            .frame(width: width, height: height)
             .contentShape(Capsule())
             // **En sélection aussi, on change de groupe** : la sélection
             // couvre plusieurs groupes et survit au passage de l'un à
             // l'autre, comme chez Safari (Gloire, 15/12/26).
-            .gesture(
-                gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
-            // L'appui long passe la main au menu : le geste est alors annulé,
-            // et `onEnded` ne vient jamais.
+            .gesture(gestures(rowMiddle: held + overscroll + rest))
+            #if os(iOS)
+                .gesture(ONTTouchDown { fingerMoved(isDown: $0, to: $1) })
+            #endif
+            // Un geste annulé par le système n'appelle jamais `onEnded`.
             .onChange(of: isTouching) { _, touching in
-                guard !touching else { return }
-                Task { @MainActor in if isLensShown { settle() } }
+                // Une fin annoncée en retard ne défait pas le toucher en cours.
+                guard !touching, !isFingerDown else { return }
+                isMenuOpened = false
+                Task { @MainActor in if isLensShown, !isDeflating { settle(on: pager.heading) } }
             }
-            .onChange(of: recents.tabs.groups.map(\.id)) { settle() }
-            // L'appui long de Safari — composé par Récents.
-            .contextMenu { capsuleMenu() }
-            .onAppear { trackWidth = box.size.width }
-            .onAppear { if isSelecting { isExpanded = true; holdsCenter = true } }
+            .onChange(of: recents.tabs.groups.map(\.id)) { settle(on: currentRank) }
+            #if os(macOS)
+                .contextMenu { capsuleMenu() }
+            #endif
+            .onAppear { if isSelecting { isExpanded = true; isCentered = true } }
             .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
-            .onChange(of: box.size.width) { _, new in trackWidth = new }
         }
         .frame(height: height)
+        .background {
+            // Où que le doigt se pose : la barre répond même à côté de la
+            // pastille.
+            ONTTouchGlow(isLit: (isTouching || isFingerDown || isDeflating) && !isMenuOpened, radius: 92)
+                .offset(x: touchPoint)
+                .frame(width: width, height: height)
+                .clipShape(Capsule())
+        }
         .modifier(GlassShape(shape: Capsule(), isInteractive: false))
+        #if os(iOS)
+            .overlay(alignment: .top) {
+                // Au-dessus de la barre : le menu s'aligne sur le bas de son
+                // bouton, et la couvrirait.
+                LensMenu(presenter: menuPresenter, menu: lensMenu)
+                    .frame(width: (names.indices.contains(currentRank) ? names[currentRank] : 0) + spacing.xl,
+                        height: Self.menuAnchorHeight)
+                    .offset(x: lensOffset(in: width), y: -Self.menuAnchorHeight - 8)
+                    .allowsHitTesting(false)
+            }
+        #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Groupes d'onglets"))
+        .accessibilityLabel(Text("Groupes"))
         .accessibilityIdentifier("group-switcher")
         .accessibilityValue(Text(RecentsTab.title(of: recents.current)))
         .accessibilityAdjustableAction { direction in
             step(direction == .increment ? 1 : -1)
         }
+        .accessibilityActions { capsuleMenu() }
     }
 
     /// **Ce qui passe sous la lentille devient blanc**, même un nom à moitié
@@ -313,22 +537,32 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// à 80 % du blanc — chez Safari, 134 au repos contre 154 sous la lentille
     /// et 92 pour ses voisins.
     private func labelStyle(isCurrent: Bool, isInLens: Bool) -> AnyShapeStyle {
-        if isLensShown { return isInLens ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
-        return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
+        guard isInLens else { return AnyShapeStyle(.secondary) }
+        return isLensShown || !isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.8))
+    }
+
+    /// La rangée, placée depuis le milieu de la barre.
+    private func row(measured: Bool, held: CGFloat) -> some View {
+        labels(measured: measured)
+            .fixedSize()
+            .frame(width: 0, alignment: .leading)
+            .offset(x: held)
+            .modifier(AnimatedShift(x: overscroll))
     }
 
     /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
     /// copie grossie de la lentille ne fait que la redessiner.
     private func labels(measured: Bool) -> some View {
         HStack(spacing: layout.gap) {
-            ForEach(recents.tabs.groups) { group in
-                let isCurrent = group.id == recents.current.id
+            ForEach(Array(recents.tabs.groups.enumerated()), id: \.element.id) { rank, group in
+                let isCurrent = rank == pager.nearest
                 let isTooLong = (widths[group.id] ?? 0) > layout.longestName
                 let name = Text(RecentsTab.title(of: group))
                     .font(ONTUI.barreDeGroupes)
                     .lineLimit(1)
                 name
                     .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
+                    .opacity(!measured && pager.isAttracted ? 0 : 1)
                     .fixedSize(horizontal: !isTooLong, vertical: true)
                     .frame(width: isTooLong ? layout.longestName : nil)
                     // **La largeur entière du nom, jamais celle du nom coupé** :
@@ -344,8 +578,42 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                         }
                     }
             }
+            // **Le groupe à venir** : un « + » qui paraît quand on tire après
+            // le dernier.
+            Image(systemName: "plus")
+                .font(ONTUI.barreDeGroupes)
+                .foregroundStyle(labelStyle(isCurrent: pager.nearest == recents.tabs.groups.count, isInLens: !measured))
+                .frame(width: Self.newGroupWidth)
+                .offset(x: newGroupDistance - newGroupSlot)
+                .opacity(min(1, pager.pull * 3))
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, spacing.l)
+    }
+
+    private static var newGroupWidth: CGFloat { GroupSwitcherMetrics.newGroupWidth }
+    private static var newGroupLens: CGFloat { GroupSwitcherMetrics.newGroupLens }
+
+    /// Du milieu du dernier nom à la place du « + » dans la rangée.
+    private var newGroupSlot: CGFloat {
+        (layout.nameWidths.last ?? 0) / 2 + layout.gap + Self.newGroupWidth / 2
+    }
+
+    /// Ce que la rangée parcourt du dernier nom au « + » : **plus le nom est
+    /// long, plus il faut tirer**, pour qu'il sorte en entier de la pastille.
+    private var newGroupSpan: CGFloat {
+        max(newGroupSlot, (layout.nameWidths.last ?? 0) / 2 + GroupSwitcherMetrics.newGroupReach)
+    }
+
+    /// **Le « + » attend au bout de la capsule et traîne derrière le doigt**,
+    /// où que finisse le nom ; passé le cran, il rejoint sa place sous la
+    /// lentille de lui-même, puis suit le doigt (Safari, 60 i/s, vidéos de
+    /// Gloire du 1/01/27).
+    private var newGroupDistance: CGFloat {
+        let farthest = capsuleWidth / 2 - Self.newGroupWidth
+        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 40 * pager.pull
+        let trailing = newGroupSpan * pager.pull + waiting
+        return trailing + (newGroupSpan - trailing) * pager.attraction
     }
 
     /// **Un seul verre, de la pastille à la lentille.** Au repos, il est la
@@ -353,58 +621,91 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// doigt, il gonfle et devient la lentille, fixe au centre ; au lâcher, il
     /// se dégonfle en rebondissant. Deux objets en fondu l'un dans l'autre —
     /// une pastille teintée, une lentille de verre — faisaient un cran.
-    private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat, x: CGFloat) -> some View {
+    private func lens(held: CGFloat, rest: CGFloat, selectedWidth: CGFloat) -> some View {
         // **La lentille ne descend pas sous 112 pt** : chez Safari, elle fait
         // 335 px sur « 2 Tabs » et 418 px sur « Bokutachi » (×1,14 la
         // pastille) — vidéo de 18 h 58, le doigt immobile sur chacun. D'où,
         // sur un nom court, un grand dégonflement et un rebond bien visible.
-        let restWidth = selectedWidth + spacing.xl
-        let lensWidth = max(restWidth * Self.lift, Self.minimumLensWidth)
-        let inflation = (glassLift - 1) / (Self.lift - 1)
-        let glassWidth = restWidth + (lensWidth - restWidth) * inflation
-        let glassHeight = (height - 7) * glassLift
-        let shift = x - width / 2
-        return ZStack {
-            Capsule()
-                .fill(.clear)
-                .frame(width: glassWidth, height: glassHeight)
-                .animation(lensResize, value: recents.current.id)
-                .modifier(GlassShape(shape: Capsule(), isInteractive: true))
-                .offset(x: shift)
-            // La rangée, au même grossissement que celle de fond, nette par
-            // dessus le verre et découpée à sa forme.
-            labels(measured: false)
-                .offset(x: offset)
-                .animation(rowAnimation, value: recents.current.id)
-                .frame(width: width, height: height, alignment: .leading)
+        // Autour du « + », 87 pt, sans plancher.
+        ZStack {
+            Color.clear
+                .modifier(LensGlass(size: glassSize(selectedWidth: selectedWidth)))
+                .animation(lensResize, value: pager.nearest)
+            // La rangée, grossie, nette par dessus le verre et découpée à sa
+            // forme. Elle ne penche pas avec lui : on l'en retranche.
+            row(measured: false, held: held)
+                .frame(width: barWidth, height: height)
                 .scaleEffect(lift, anchor: .center)
-                .mask(
-                    Capsule().frame(width: glassWidth, height: glassHeight)
-                        .animation(lensResize, value: recents.current.id)
-                        .offset(x: shift))
+                .modifier(AnimatedShift(x: -lean))
+                .mask(lensShape(selectedWidth: selectedWidth))
         }
-        .frame(width: width, height: height)
+        .frame(width: barWidth, height: height)
+        // **Le verre et sa découpe se déplacent ensemble** : chacun de son
+        // côté, la découpe traînait, et le début du nom se rognait.
+        .modifier(LensPlace(rest: rest, lean: lean))
     }
 
-    /// La rangée au repos, d'après les largeurs mesurées des noms.
-    private var layout: GroupRowLayout {
-        let groups = recents.tabs.groups
-        return GroupRowLayout(
-            nameWidths: groups.map { widths[$0.id] ?? 0 },
-            selected: groups.firstIndex { $0.id == recents.current.id } ?? 0,
+    private func glassSize(selectedWidth: CGFloat) -> CGSize {
+        let restWidth = selectedWidth + spacing.xl
+        // **Seulement tirée.** Appliquée dès le contact, cette largeur
+        // faisait tripler la pastille d'un nom court, puis la réduisait à un
+        // trait au creux d'un toucher bref (relevé par Pinkha, 1/01/27).
+        let narrowest = isLensPulled && !pager.isAttracted ? Self.minimumLensWidth / Self.lift : 0
+        // Étirée, elle s'affine : la goutte garde son volume.
+        return CGSize(
+            width: max(restWidth, narrowest) * glassLift * (1 + 0.12 * abs(stretch)),
+            height: (height - 7) * glassLift * (1 - 0.1 * abs(stretch)))
+    }
+
+    private func lensShape(selectedWidth: CGFloat) -> some View {
+        let size = glassSize(selectedWidth: selectedWidth)
+        return Capsule()
+            .frame(width: size.width, height: size.height)
+            .animation(lensResize, value: pager.nearest)
+    }
+
+    /// La rangée telle qu'elle se cale au repos sur ce groupe.
+    private func layout(selected: Int) -> GroupRowLayout {
+        GroupRowLayout(
+            nameWidths: recents.tabs.groups.map { widths[$0.id] ?? 0 },
+            selected: selected,
             margin: spacing.l, idealGap: spacing.xxl, pillOverhang: spacing.xl / 2,
             // Entre les deux boutons.
             maxWidth: max(0, barWidth - 2 * (buttonDiameter + spacing.s)),
             minWidth: height * 2)
     }
 
-    private var centers: [UUID: CGFloat] {
-        Dictionary(
-            zip(recents.tabs.groups.map(\.id), layout.centers), uniquingKeysWith: { first, _ in first })
+    private var layout: GroupRowLayout { layout(selected: currentRank) }
+    private var names: [CGFloat] { layout.nameWidths }
+
+    /// Une mesure de la rangée au repos, entre les deux groupes que la page
+    /// montre.
+    private func interpolated(_ measure: (GroupRowLayout) -> CGFloat) -> CGFloat {
+        let last = Double(recents.tabs.groups.count - 1)
+        let position = min(max(pager.position, 0), last)
+        let before = position.rounded(.down)
+        let from = measure(layout(selected: Int(before)))
+        guard position > before else { return from }
+        return from + (measure(layout(selected: Int(before) + 1)) - from) * (position - before)
+    }
+
+    /// Les milieux des noms, et du « + » qui les suit.
+    private var stops: [CGFloat] {
+        let layout = layout
+        return layout.centers + [(layout.centers.last ?? 0) + newGroupSpan]
+    }
+
+    /// Le point de la rangée qui répond à cette position de la page.
+    private func rowCenter(at position: Double) -> CGFloat {
+        let stops = stops
+        let bounded = min(max(position, 0), Double(stops.count - 1))
+        let i = min(Int(bounded), stops.count - 2)
+        guard i >= 0 else { return stops.first ?? 0 }
+        return stops[i] + (stops[i + 1] - stops[i]) * (bounded - Double(i))
     }
 
     private var capsuleWidth: CGFloat {
-        isScrubbing ? max(0, barWidth - 2 * spacing.xs) : layout.capsuleWidth
+        isScrubbing ? max(0, barWidth - 2 * spacing.xs) : interpolated(\.capsuleWidth)
     }
 
     /// **Le ressort du verre quand le nom dessous change** : chez Safari,
@@ -412,15 +713,13 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// 0,4 s, ~12 % de dépassement (vidéo de 18 h 58, 60 i/s).
     private var lensResize: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.4) }
 
-    /// Ce groupe au centre de la capsule.
-    private func centeredOffset(on group: UUID, in width: CGFloat) -> CGFloat {
-        guard let center = centers[group] else { return 0 }
-        return width / 2 - center
-    }
-
     // MARK: - Le glissement
 
-    private func gestures(width: CGFloat, base: CGFloat, offset: CGFloat, capsuleMinX: CGFloat) -> some Gesture {
+    /// La rangée compte depuis son début, à droite en hébreu ; le doigt, lui,
+    /// se mesure toujours depuis la gauche de l'écran.
+    private var readingDirection: CGFloat { layoutDirection == .rightToLeft ? -1 : 1 }
+
+    private func gestures(rowMiddle: CGFloat) -> some Gesture {
         // **Mesuré dans l'espace de l'écran.** La capsule s'élargit vers la
         // gauche pendant le geste : lu dans son propre repère, le doigt
         // semblait avancer de toute cette marge, et la sélection partait à
@@ -428,180 +727,116 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
-                // **Le doigt se pose : la lentille gonfle** — chez Safari, à
-                // 3,43 s, avant tout défilement. Un simple toucher la fait
-                // gonfler puis dégonfler : c'est le rebond de la pastille.
-                if !isLensShown && scrollDX == nil {
-                    gestureNumber += 1
-                    // Ce qu'on voit au moment du contact devient la position
-                    // tenue : rien ne saute sous le doigt.
-                    heldOffset = offset
-                    holdsCenter = false
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
-                        isLensShown = true
-                        glassLift = Self.lift
-                    }
-                }
-                if scrollDX == nil {
+                guard !isMenuOpened else { return }
+                follow(value)
+                if !isLensShown && dragStart == nil { inflate() }
+                if dragStart == nil {
                     // **Le doigt bouge : la capsule s'élargit.** Avant, rien
                     // d'autre : l'appui long garde son menu.
-                    guard abs(value.translation.width) > 4 else { return }
-                    anchor = recents.current.id
-                    isSwitching = true
-                    // Calée contre un bord au repos, la rangée se recentre en
-                    // ressort sous la lentille.
-                    withAnimation(spring) { scrollDX = 0 }
-                    if !isExpanded {
-                        withAnimation(spring) { isExpanded = true }
+                    // Un doigt qui maintient tremble : on lui laisse les 10 pt
+                    // que le système laisse à ses appuis longs.
+                    guard abs(value.translation.width) > (isHoldConfirmed ? 10 : 4) else { return }
+                    dragStart = rowCenter(at: pager.position)
+                    withAnimation(spring) {
+                        glassLift = Self.lift
+                        isLensPulled = true
                     }
+                    canPullPastTheLast = !isSelecting && pager.heading == recents.tabs.groups.count - 1
+                    open()
                 }
+                guard let dragStart else { return }
                 // **La rangée suit le doigt**, comme chez Safari : doigt vers
                 // la droite, elle part à droite et le groupe de gauche vient au
-                // centre. Une inversion demandée quand le bogue des
-                // coordonnées faussait le sens s'était ajoutée à sa
-                // correction (Gloire : « toujours inversé »).
-                // **Exactement sous le doigt** : la rangée est grossie de ×1,14
-                // autour du centre, donc un déplacement s'y voit ×1,14. On le
-                // divise d'autant — sinon elle allait plus vite que le doigt
+                // centre.
+                // **Exactement sous le doigt** : la loupe grossit ×1,14, donc un
+                // déplacement s'y voit ×1,14. On le divise d'autant — sinon elle allait plus vite que le doigt
                 // (« trop rapide, il faut qu'il suive exactement le doigt »).
-                let dx = rubberBand(value.translation.width / Self.lift, width: width, base: base)
-                scrollDX = dx
-                follow(width / 2 - (base + dx))
+                let wanted = dragStart - readingDirection * value.translation.width / Self.lift
+                let lastGroup = groupStops.last ?? 0
+                if canPullPastTheLast, wanted > lastGroup {
+                    let reached = min(wanted, stops.last ?? lastGroup)
+                    overscroll = (reached - wanted) * 0.3
+                    pager.move(to: position(ofRowPoint: reached))
+                    return
+                }
+                let reached = min(max(wanted, groupStops.first ?? 0), lastGroup)
+                // **L'élastique des bords** : au-delà, 30 % seulement.
+                overscroll = (reached - wanted) * 0.3
+                pager.move(to: position(ofRowPoint: reached))
             }
             .onEnded { value in
-                if scrollDX == nil {
-                    // Un toucher : le groupe touché — la pastille y va, la
-                    // rangée ne bouge pas — ou, si c'est déjà le courant,
-                    // l'écran qui gère les groupes, comme Safari.
-                    let touched = nearest(to: value.location.x - capsuleMinX - offset)
-                    if touched == recents.current.id {
-                        ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) {
-                            heldOffset = nil
-                            holdsCenter = isSelecting
-                        }
-                        manageGroups()
-                    } else {
-                        // **La rangée défile vers le groupe touché**, en 0,32 s
-                        // sans dépassement — mesuré chez Safari (1,20 → 1,52 s).
-                        let tap = Animation.spring(duration: 0.32, bounce: 0)
-                        rowAnimation = tap
-                        ONTMouvement.avec(reduceMotion, tap) {
-                            heldOffset = nil
-                            // En sélection, la capsule reste élargie, son
-                            // groupe tenu au centre.
-                            holdsCenter = isSelecting
-                            select(nearestTo: value.location.x - capsuleMinX - offset)
-                        }
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(400))
-                            rowAnimation = ONTMouvement.pageDeGroupe
-                        }
-                    }
+                // Le doigt qui a ouvert le menu se lève : ce n'est pas un
+                // toucher.
+                guard !isMenuOpened else { return }
+                if dragStart != nil, pager.position > Double(recents.tabs.groups.count - 1) {
+                    releasePastTheLast()
+                } else if let dragStart {
+                    // L'élan continue, puis se cale sur un nom — tenu au
+                    // centre, sous la lentille.
+                    let landing = nearestGroup(
+                        to: dragStart - readingDirection * value.predictedEndTranslation.width / Self.lift)
+                    pager.settle(
+                        on: landing, velocity: pageVelocity(ofRow: -readingDirection * value.velocity.width / Self.lift))
                 } else {
-                    // L'élan continue, puis se cale sur un nom — qu'on tient
-                    // au centre, sous la lentille, là où le doigt l'a amené.
-                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width / Self.lift))
-                    // Posé au centre en 0,3 s — chez Safari, le nom réapparaît
-                    // à 4,88 s et s'arrête au centre à 5,13 s.
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-                        holdsCenter = true
-                        heldOffset = nil
-                    }
+                    // Un toucher : le groupe touché, ou, si c'est déjà le
+                    // courant, l'écran qui gère les groupes, comme Safari.
+                    let touched = nearestGroup(to: readingDirection * (value.location.x - barMiddle) - rowMiddle)
+                    // **En 0,32 s, sans dépassement** — mesuré chez Safari
+                    // (1,20 → 1,52 s).
+                    let isAlreadyThere = pager.landed == touched && pager.heading == touched
+                    pager.settle(on: touched, duration: 0.32)
+                    if isAlreadyThere { manageGroups() }
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
-                    isLensShown = false
+                if dragStart == nil {
+                    deflateAfterTap()
+                } else {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
+                        isLensShown = false
+                    }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+                        dragStart = nil
+                        overscroll = 0
+                    }
+                    // **Le verre, lui, rebondit.** Lancé en dernier : sa
+                    // largeur dépend aussi du nom sous la lentille, et c'est la
+                    // dernière transaction qui anime un attribut — avant, le
+                    // ressort sans rebond du défilement écrasait celui-ci.
+                    withAnimation(glassRebound) {
+                        glassLift = 1
+                        isLensPulled = false
+                    }
                 }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
-                    scrollDX = nil
-                    anchor = nil
-                }
-                // **Le verre, lui, rebondit** : 0,24 s jusqu'au creux, sous sa
-                // taille de repos, posé à 0,43 s. Lancé en dernier : sa largeur
-                // dépend aussi du nom sous la lentille, et c'est la dernière
-                // transaction qui anime un attribut — avant, le ressort sans
-                // rebond du défilement écrasait celui-ci.
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
-                    glassLift = 1
-                }
-                // La page se pose sur le groupe choisi, sans dépassement.
-                let index = Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
-                ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = index }
-                isSwitching = false
-                // **Trois temps, pas un** — mesurés à 60 i/s sur la vidéo de
-                // Gloire (18 h 23) : lâcher à 4,78 s ; la capsule se rétracte
-                // de 5,70 à 6,30 s (`+` de 48 à 186 px), le groupe toujours au
-                // centre ; puis la rangée glisse de 6,15 à 6,83 s (« Private »
-                // de 598 à 460 px), sans dépassement. Un nouveau geste entre-
-                // temps garde tout ouvert.
-                // **Trois temps, pas un** — mesurés à 60 i/s sur la vidéo de
-                // Gloire (18 h 23) : au lâcher (4,78 s) le groupe se pose au
-                // centre ; la capsule se rétracte de 5,70 à 6,30 s, le groupe
-                // toujours au centre ; puis la rangée glisse de 6,15 à 6,83 s
-                // (mi-course en 0,13 s, 90 % en 0,32 s : ressort de 0,52 s).
-                //
-                // Des changements d'état **successifs**, à échéances absolues
-                // comptées depuis le lâcher : `withAnimation(…delay:)` change
-                // l'état tout de suite et ne retarde que le dessin, et la
-                // translation se mêlait à la rétractation ; des `sleep` mis
-                // bout à bout, eux, dérivaient.
-                // En sélection, elle reste élargie : rien ne se rétracte.
-                guard isExpanded, !isSelecting else { return }
-                let number = gestureNumber
-                let release = ContinuousClock.now
-                Task { @MainActor in
-                    try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : 720))
-                    guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
-                    try? await Task.sleep(until: release + .milliseconds(reduceMotion ? 0 : 1370))
-                    guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { holdsCenter = false }
-                }
+                relax()
+                close()
             }
     }
 
-    /// **L'élastique des bords** : au-delà du premier ou du dernier groupe, le
-    /// déplacement ne compte plus que pour 30 % — la rangée freine au lieu de
-    /// fuir, et revient de peu.
-    private func rubberBand(_ dx: CGFloat, width: CGFloat, base: CGFloat) -> CGFloat {
-        let points = recents.tabs.groups.compactMap { centers[$0.id] }
-        guard let first = points.first, let last = points.last else { return dx }
-        // Le centre de la capsule tombe sur `width / 2 - (base + dx)` dans la
-        // rangée : il doit rester entre le premier et le dernier nom.
-        let lowest = width / 2 - base - last   // dx qui amène le dernier au centre
-        let highest = width / 2 - base - first // dx qui amène le premier au centre
-        if dx < lowest { return lowest + (dx - lowest) * 0.3 }
-        if dx > highest { return highest + (dx - highest) * 0.3 }
-        return dx
+    /// Les milieux des noms, sans le « + » : l'élan ne s'y pose jamais.
+    private var groupStops: [CGFloat] { layout.centers }
+
+    /// L'inverse de `rowCenter` : 2,4, à 40 % du chemin entre le nom 2 et le
+    /// nom 3.
+    private func position(ofRowPoint point: CGFloat) -> Double {
+        let stops = stops
+        guard stops.count > 1 else { return 0 }
+        let i = min(stops.lastIndex { $0 <= point } ?? 0, stops.count - 2)
+        let span = stops[i + 1] - stops[i]
+        return Double(i) + Double(span > 0 ? (point - stops[i]) / span : 0)
     }
 
-    /// Le doigt mène tout : la page suit sa position **continue** entre deux
-    /// noms, et le groupe le plus proche devient le courant.
-    private func follow(_ inRow: CGFloat) {
-        pagePosition = fractionalIndex(at: inRow)
-        select(nearestTo: inRow)
+    /// La vitesse du doigt sur les noms, comptée en pages.
+    private func pageVelocity(ofRow velocity: CGFloat) -> Double {
+        let stops = groupStops
+        guard stops.count > 1 else { return 0 }
+        let i = min(max(Int(pager.position), 0), stops.count - 2)
+        let span = stops[i + 1] - stops[i]
+        // Un nom court vaut une page entière : un lancer y ferait des bonds.
+        return span > 0 ? min(max(Double(velocity / span), -6), 6) : 0
     }
 
-    /// 2,4 : à 40 % du chemin entre le nom 2 et le nom 3 de la rangée.
-    private func fractionalIndex(at inRow: CGFloat) -> Double {
-        let points = recents.tabs.groups.compactMap { centers[$0.id] }
-        guard let first = points.first, let last = points.last, points.count > 1 else { return 0 }
-        if inRow <= first { return 0 }
-        if inRow >= last { return Double(points.count - 1) }
-        let i = points.lastIndex { $0 <= inRow } ?? 0
-        let span = points[i + 1] - points[i]
-        return Double(i) + Double(span > 0 ? (inRow - points[i]) / span : 0)
-    }
-
-    /// Le groupe dont le nom est le plus proche de ce point de la rangée
-    /// devient le courant — en direct, la grille suit.
-    private func nearest(to inRow: CGFloat) -> UUID? {
-        centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key
-    }
-
-    private func select(nearestTo inRow: CGFloat) {
-        guard let nearest = nearest(to: inRow), nearest != recents.current.id else { return }
-        ONTMouvement.avec(reduceMotion, .easeOut(duration: 0.2)) { recents.select(group: nearest) }
+    private func nearestGroup(to point: CGFloat) -> Int {
+        groupStops.enumerated().min { abs($0.element - point) < abs($1.element - point) }?.offset ?? 0
     }
 
     private func step(_ delta: Int) {
@@ -634,7 +869,7 @@ struct RoundGlassButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(GlassShape(shape: Circle(), isInteractive: true))
         .accessibilityLabel(label)
     }
@@ -743,9 +978,76 @@ struct GroupRowLayout {
 
 /// Les mesures de la barre des groupes, hors du type générique : un type
 /// générique ne porte pas de constante statique stockée.
+/// **Un décalage que le doigt n'interrompt pas.** Sous un simple `offset`, la
+/// position des noms est une seule valeur : le doigt, qui la change sans
+/// animation, coupait net le ressort qui les menait au centre.
+private struct AnimatedShift: ViewModifier, @MainActor Animatable {
+    var x: CGFloat
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func body(content: Content) -> some View { content.offset(x: x) }
+}
+
+/// Où se tient la pastille : sa place dans la barre, et ce dont elle penche
+/// vers le doigt. **Deux ressorts, donc deux décalages** : additionnés, le
+/// dernier parti emportait l'autre, et le nom se rognait.
+private struct LensPlace: ViewModifier {
+    let rest: CGFloat
+    let lean: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .geometryGroup()
+            .modifier(AnimatedShift(x: lean))
+            .geometryGroup()
+            .modifier(AnimatedShift(x: rest))
+    }
+}
+
+/// Le verre de la lentille, **redessiné à chaque largeur du ressort** : posé
+/// sur un cadre que SwiftUI anime seul, il sautait à sa largeur finale pendant
+/// que la découpe du texte, elle, s'animait.
+private struct LensGlass: ViewModifier, @MainActor Animatable {
+    var size: CGSize
+
+    var animatableData: CGSize.AnimatableData {
+        get { size.animatableData }
+        set { size.animatableData = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: max(0, size.width), height: max(0, size.height))
+            .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+    }
+}
+
 enum GroupSwitcherMetrics {
     static let lift: CGFloat = 1.14
+    /// Juste avant le menu, quand le doigt maintient.
+    static let fullestLift: CGFloat = 1.28
+    /// Au contact, avant de savoir ce que veut le doigt : plus que Safari,
+    /// pour se voir autour de lui.
+    static let contactLift: CGFloat = 1.22
+    /// Le creux d'un toucher bref.
+    static let shrunkLift: CGFloat = 0.9
+    /// La vitesse du doigt, en points par seconde, qui l'étire tout à fait.
+    static let fullStretchVelocity: CGFloat = 1400
+    static let farthestLean: CGFloat = 7
     static let minimumLensWidth: CGFloat = 112
     static let barHeight: CGFloat = 48
     static let buttonDiameter: CGFloat = 49
+    /// La place du « + » d'un groupe à venir.
+    static let newGroupWidth: CGFloat = 20
+    /// La lentille garde l'ampleur d'un nom court autour du « + ».
+    static let newGroupLens: CGFloat = 52
+    /// Du bout du dernier nom au milieu du « + » : la moitié de sa pastille,
+    /// et un peu d'air.
+    static let newGroupReach: CGFloat = 48
+    /// Où le « + » attend, depuis le milieu de la barre.
+    static let newGroupWait: CGFloat = 139
 }

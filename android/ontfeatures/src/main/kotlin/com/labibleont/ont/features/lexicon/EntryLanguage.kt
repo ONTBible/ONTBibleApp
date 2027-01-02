@@ -87,6 +87,7 @@ internal fun NaturesLine(natures: List<ShemNature>) {
 @StringRes
 private fun ShemNature.label(): Int = when (this) {
     ShemNature.PERSON -> R.string.nature_person
+    ShemNature.FIGURE -> R.string.nature_figure
     ShemNature.PLACE -> R.string.nature_place
     ShemNature.PEOPLE -> R.string.nature_people
     ShemNature.MESSENGER -> R.string.nature_messenger

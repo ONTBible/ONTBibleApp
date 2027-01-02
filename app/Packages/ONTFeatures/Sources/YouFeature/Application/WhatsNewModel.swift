@@ -32,7 +32,52 @@ public struct ReleaseNotes: Sendable {
         return URL(string: "https://ontbible.com/\(language)/updates")
     }
 
-    static var all: [ReleaseNotes] { [ReleaseNotes(version: "1.1.0", highlights: v1_1_0)] }
+    static var all: [ReleaseNotes] {
+        [
+            ReleaseNotes(version: "1.1.1", highlights: v1_1_1),
+            ReleaseNotes(version: "1.1.0", highlights: v1_1_0),
+        ]
+    }
+
+    private static var v1_1_1: [Highlight] {
+        #if os(iOS)
+            let platform = [
+                Highlight(
+                    symbol: "rectangle.stack",
+                    title: String(localized: "Récents devient Lectures"),
+                    text: String(localized: "Chaque carte montre la page où vous en étiez, et un sélecteur sépare le Corpus des Ḥuqqot.")),
+                Highlight(
+                    symbol: "hand.draw",
+                    title: String(localized: "D'un groupe à l'autre"),
+                    text: String(localized: "Glissez la page pour changer de groupe, et tirez après le dernier pour en créer un.")),
+                Highlight(
+                    symbol: "bookmark",
+                    title: String(localized: "Retrouver sa place"),
+                    text: String(localized: "Chaque groupe se rouvre là où vous l'aviez laissé.")),
+                Highlight(
+                    symbol: "hand.tap",
+                    title: String(localized: "Des boutons qui répondent"),
+                    text: String(localized: "Ils cèdent sous le doigt dès que vous les touchez.")),
+            ]
+        #else
+            let platform = [
+                Highlight(
+                    symbol: "cursorarrow",
+                    title: String(localized: "Des sélecteurs qui répondent"),
+                    text: String(localized: "Ils réagissent de nouveau à la souris.")),
+            ]
+        #endif
+        return platform + [
+            Highlight(
+                symbol: "text.magnifyingglass",
+                title: String(localized: "Les passages d'une fiche"),
+                text: String(localized: "Touchez un passage, et le texte s'ouvre au bon verset.")),
+            Highlight(
+                symbol: "tablecells",
+                title: String(localized: "Les tableaux des ḥuqqot"),
+                text: String(localized: "Ils se lisent en deux colonnes.")),
+        ]
+    }
 
     private static var v1_1_0: [Highlight] {
         var highlights = [
@@ -58,8 +103,8 @@ public struct ReleaseNotes: Sendable {
             highlights += [
                 Highlight(
                     symbol: "square.on.square",
-                    title: String(localized: "Des groupes dans Récents"),
-                    text: String(localized: "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur.")),
+                    title: String(localized: "Des groupes dans Lectures"),
+                    text: String(localized: "Rangez vos lectures en groupes, et remettez à sa place celle que vous avez retirée par erreur.")),
                 Highlight(
                     symbol: "camera.viewfinder",
                     title: String(localized: "La fiche entière en une capture"),

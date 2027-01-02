@@ -1323,9 +1323,14 @@ fn slug_collisions(files: impl IntoIterator<Item = (String, String)>) -> Vec<Str
 /// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
 /// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
 /// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
+///
+/// Un titre s'affiche nu : l'emphase y tombe **partout**, et non aux seuls
+/// bouts — « Le roi que \*\*YHWH\*\* appelle son fils » montrait ses
+/// astérisques (Gloire, 1/01/27).
 pub(crate) fn titre_de_fiche(texte: &str) -> Option<String> {
     let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
-    let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
+    let titre = ligne.strip_prefix("# ")?.replace('*', "");
+    let titre = titre.trim();
     (!titre.is_empty()).then(|| titre.to_string())
 }
 
@@ -1813,6 +1818,10 @@ mod fiches_sans_hebreu {
         );
         assert_eq!(f.shem_natures, ["personne", "peuple", "lieu"]);
         assert_eq!(f.nature, None, "un Shem n'est ni un verbe ni un mot");
+        assert_eq!(
+            read_one("Semeur.md", "—\nNature : figure").shem_natures,
+            ["figure"]
+        );
         assert!(read_one("Kenaʿan.md", "3667 a · כְּנָעַן")
             .shem_natures
             .is_empty());
@@ -2287,6 +2296,19 @@ mod fiches {
         );
         assert_eq!(titre_de_fiche("## Prononciation\n\ndu texte"), None);
         assert_eq!(titre_de_fiche("#Sans espace"), None);
+        for (source, affiche) in [
+            (
+                "# Le roi que **YHWH** appelle son fils",
+                "Le roi que YHWH appelle son fils",
+            ),
+            ("# Le serviteur de **YHWH**", "Le serviteur de YHWH"),
+            (
+                "# *Lamekh*, fils de Metoushaʾël",
+                "Lamekh, fils de Metoushaʾël",
+            ),
+        ] {
+            assert_eq!(titre_de_fiche(source).as_deref(), Some(affiche));
+        }
     }
     use crate::schema::Block;
 
