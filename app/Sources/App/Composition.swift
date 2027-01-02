@@ -20,6 +20,22 @@ import os
 final class Composition {
     let router = Router()
 
+    /// Les données ouvertes. Hors de `.mine`, rien ne sort de l'espace jetable :
+    /// ni compte, ni synchronisation, ni rappel, ni widget, ni atelier.
+    let space: ReaderSpace
+    private let readerDirectory: URL
+    private let workshopBridges: [String: [String: String]]
+
+    /// Revenir à cet espace après un autre : les ponts de noms sont communs à
+    /// tout le processus.
+    func becomeCurrent() { Registre.workshopBridges = workshopBridges }
+
+    /// Ce qu'un espace jetable a écrit s'efface ; les vraies données, jamais.
+    func discard() {
+        guard space != .mine else { return }
+        try? FileManager.default.removeItem(at: readerDirectory)
+    }
+
     let reading: ReadingModel
     /// Les onglets de lecture — « Récents ».
     let recents: RecentsModel
@@ -128,7 +144,9 @@ final class Composition {
         if !whatsNew.showIfPending() { await SystemNotifications.askAtLaunch() }
     }
 
-    init() {
+    init(space: ReaderSpace = .mine) {
+        self.space = space
+        let isMine = space == .mine
         // En premier : une erreur pendant le chargement du corpus doit déjà
         // pouvoir être remontée.
         // **Le port fait son office.** `Reporter` est une interface d'`ONTKit` ;
@@ -136,7 +154,7 @@ final class Composition {
         // parce que rien d'autre ne connaît Sentry — c'est précisément ce que
         // le port permettait, et la première fois qu'on s'en sert ainsi.
         #if os(iOS)
-            Observability.start()
+            if isMine { Observability.start() }
             let reporter: any Reporter = SentryReporter()
         #else
             // On n'instrumente pas une liseuse avant qu'elle ait un lecteur.
@@ -176,8 +194,10 @@ final class Composition {
         //
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
-        CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
-        SourcesUpdater.purgerSiLeBundleEstPlusNeuf()
+        if isMine {
+            CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
+            SourcesUpdater.purgerSiLeBundleEstPlusNeuf()
+        }
 
         // **En mode capture, le corpus est celui du bundle — et il le faut.**
         //
@@ -235,8 +255,8 @@ final class Composition {
         // Le dossier d'avant le renommage (#929) d'abord : l'oubli en attente
         // et le manifeste posé se lisent ensuite sous le nom neuf.
         WorkshopUpdater.migrateLegacyFolder()
-        WorkshopUpdater.appliquerLOubliEnAttente()
-        let installedWorkshop = WorkshopUpdater.manifestePose()
+        if isMine { WorkshopUpdater.appliquerLOubliEnAttente() }
+        let installedWorkshop = isMine ? WorkshopUpdater.manifestePose() : nil
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
                 URL(fileURLWithPath: NSTemporaryDirectory())
@@ -259,9 +279,10 @@ final class Composition {
 
         // Les ponts traduits des sections que seul l'atelier porte : ils
         // voyagent dans son paquet privé, jamais dans la table publique.
-        Registre.workshopBridges = readsWorkshop
+        workshopBridges = readsWorkshop
             ? Registre.workshopBridges(from: dossierDuCorpus.appendingPathComponent("ponts.json"))  // ne se traduit pas : nom de fichier
             : [:]
+        Registre.workshopBridges = workshopBridges
 
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
@@ -329,22 +350,22 @@ final class Composition {
         // le réglage « français reçu » de la machine de l'auteur, l'autre le
         // défaut d'un conteneur neuf. La fiche montrait donc l'app dans deux
         // langues, et aucun contrôle ne pouvait le dire.
-        let store: FileReaderStore =
-            if let jetable = UserDefaults.standard.string(forKey: "lecteurJetable") {
-                FileReaderStore(directory: URL(fileURLWithPath: jetable))
-            } else {
-                FileReaderStore()
-            }
+        let readerDirectory =
+            isMine
+            ? UserDefaults.standard.string(forKey: "lecteurJetable").map { URL(fileURLWithPath: $0) }
+                ?? space.makeDirectory()
+            : space.makeDirectory()
+        self.readerDirectory = readerDirectory
+        let store = FileReaderStore(directory: readerDirectory)
         // Un fichier à part : le profil se supprime avec le compte, les
         // réglages de lecture survivent à une déconnexion.
-        let profils = FileProfilStore()
+        let profils = isMine ? FileProfilStore() : FileProfilStore(directory: readerDirectory)
         // Les onglets de lecture, dans le même dossier que le lecteur — le
         // dossier jetable des captures compris, pour qu'une capture parte
         // d'onglets connus.
-        let readerDirectory =
-            UserDefaults.standard.string(forKey: "lecteurJetable")
-            .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory
-        recents = RecentsModel(store: FileReadingTabsStore(directory: readerDirectory))
+        let tabsStore = FileReadingTabsStore(directory: readerDirectory)
+        if space == .demo { DemoReader.fill(store, tabs: tabsStore) }
+        recents = RecentsModel(store: tabsStore)
 
         reading = ReadingModel(
             corpus: corpus,
@@ -378,28 +399,31 @@ final class Composition {
         #if os(iOS)
             // Le consentement aux parutions sans inscription au serveur est
             // un silence : on redemande un jeton. Voir `PushDistant`.
-            PushDistant.reprendreSiBesoin()
+            if isMine {
+                PushDistant.reprendreSiBesoin()
 
-            CorpusRefresh.register { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
-                lecteursDuDisque.forgetAll()
-                // Le réveil d'arrière-plan n'est pas sur l'acteur principal, et les
-                // modèles y vivent : on repasse par lui pour le dire aux vues.
-                Task { @MainActor in
-                    reading.corpusChanged()
-                    lexicon.glossaryChanged()
-                    // Sans cette ligne, l'oubli juste au-dessus ne se verrait
-                    // pas : un cache vidé ne change aucune propriété observée.
-                    chuqqot.corpusChanged()
+                CorpusRefresh.register { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
+                    lecteursDuDisque.forgetAll()
+                    // Le réveil d'arrière-plan n'est pas sur l'acteur principal, et les
+                    // modèles y vivent : on repasse par lui pour le dire aux vues.
+                    Task { @MainActor in
+                        reading.corpusChanged()
+                        lexicon.glossaryChanged()
+                        // Sans cette ligne, l'oubli juste au-dessus ne se verrait
+                        // pas : un cache vidé ne change aucune propriété observée.
+                        chuqqot.corpusChanged()
+                    }
+                    // **C'est ici que la notification a du sens.** Au lancement, le
+                    // lecteur a l'app sous les yeux — il verra le livre. Réveillé par
+                    // iOS, il ne saura rien sans qu'on le lui dise.
+                    Task { await NouveautesNotifications.verifier(corpusSurDisque, lexique: lexiqueSurDisque) }
                 }
-                // **C'est ici que la notification a du sens.** Au lancement, le
-                // lecteur a l'app sous les yeux — il verra le livre. Réveillé par
-                // iOS, il ne saura rien sans qu'on le lui dise.
-                Task { await NouveautesNotifications.verifier(corpusSurDisque, lexique: lexiqueSurDisque) }
+                CorpusRefresh.schedule()
             }
-            CorpusRefresh.schedule()
         #endif
 
         Task { [sourcesSurDisque, reporter] in
+            guard isMine else { return }
             await Self.refreshSources(sourcesSurDisque, reporter: reporter)
         }
 
@@ -413,7 +437,7 @@ final class Composition {
             //
             // Le cas le plus fréquent est « rien de neuf », et il ne coûte
             // qu'une requête de huit cents octets.
-            guard let neufs = try? await Self.miseAJour().synchroniser(), neufs > 0 else { return }
+            guard isMine, let neufs = try? await Self.miseAJour().synchroniser(), neufs > 0 else { return }
 
             // Sans cet oubli, le corpus fraîchement écrit n'apparaîtrait qu'au
             // prochain lancement : les caches en mémoire tiennent la version
@@ -438,8 +462,8 @@ final class Composition {
             await NouveautesNotifications.verifier(corpusSurDisque, lexique: lexiqueSurDisque)
         }
 
-        let sessions = KeychainSessionStore()
-        let base = Bundle.main.object(forInfoDictionaryKey: "ONTAPIBaseURL") as? String ?? ""
+        let sessions: any SessionStore = isMine ? KeychainSessionStore() : SealedSessionStore()
+        let base = isMine ? Bundle.main.object(forInfoDictionaryKey: "ONTAPIBaseURL") as? String ?? "" : ""
         let baseURL = URL(string: base) ?? URL(string: "https://invalide.local")!
 
         let auth = HTTPAuthService(baseURL: baseURL)
@@ -519,7 +543,7 @@ final class Composition {
             reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
         // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
-        account.onVoluntarySignOut = { WorkshopUpdater.oublierAuProchainLancement() }
+        if isMine { account.onVoluntarySignOut = { WorkshopUpdater.oublierAuProchainLancement() } }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.

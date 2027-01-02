@@ -270,34 +270,10 @@ public struct YouTab: View {
 
             #if DEBUG
             Section {
-                ONTLienDePile(RouteDeVous.catalogue) {
-                    Label("Design system", systemImage: "paintpalette")
+                ONTLienDePile(RouteDeVous.superUser) {
+                    Label("Super user", systemImage: "wrench.and.screwdriver")
                         .ontCarteDeLigne()
                 }
-                // L'éditeur n'existe qu'une fois connecté, et une
-                // connexion réelle demande un fournisseur, un compte et un
-                // aller-retour réseau. Cette entrée le rend visible sans
-                // rien simuler : le profil est **local**, il se remplit et
-                // se relit à l'identique.
-                ONTLienDePile(RouteDeVous.profil) {
-                    Label("Profil", systemImage: "person.crop.circle")
-                        .ontCarteDeLigne()
-                }
-                // `EntreeDesComptesLies` était ici, et seulement ici.
-                // Elle vit désormais dans la section « Compte », visible
-                // en production. La laisser aux deux endroits ferait deux
-                // portes vers le même écran, dont une seule existe selon
-                // la configuration — et personne ne saurait laquelle il
-                // vient d'emprunter.
-            } header: {
-                Text("Développement")
-                    .font(ONTUI.enteteDeListe)
-            } footer: {
-                Text(
-                    "Le catalogue des jetons et composants. Un composant ajouté sans sa "
-                        + "ligne de catalogue est un composant qu'on oubliera."
-                )
-                    .font(ONTUI.piedDeListe)
             }
             .ontLigneDeCarte()
             .ontApparition(5)
@@ -515,6 +491,12 @@ public struct YouTab: View {
             // rien en Release et ne compilerait pas.
             #if DEBUG
                 DSCatalog()
+            #else
+                EmptyView()
+            #endif
+        case .superUser:
+            #if DEBUG
+                SuperUserScreen()
             #else
                 EmptyView()
             #endif
