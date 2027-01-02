@@ -473,6 +473,31 @@ extension ReadingTabs {
         if currentGroupId == removal.after.currentGroupId { select(group: removal.before.currentGroupId) }
     }
 
+    /// **Défaire un déplacement** : chaque onglet revient dans son groupe, à sa
+    /// place, tel qu'il est maintenant. Un onglet parti ailleurs depuis y
+    /// reste.
+    public mutating func undo(_ move: ReadingTabsMove) {
+        for origin in move.before.groups where origin.id != move.destinationId {
+            guard let g = groups.firstIndex(where: { $0.id == origin.id }) else { continue }
+            for (place, tab) in origin.tabs.enumerated() where move.movedTabIds.contains(tab.id) {
+                guard let d = groups.firstIndex(where: { $0.id == move.destinationId }),
+                    !holds(tab, inGroupAt: g),
+                    let returning = remove([tab.id], fromGroupAt: d).first
+                else { continue }
+                groups[g].tabs.insert(returning, at: min(place, groups[g].tabs.count))
+            }
+            let designated = move.after.groups.first { $0.id == origin.id }?.activeTabId
+            if groups[g].activeTabId == designated,
+                groups[g].tabs.contains(where: { $0.id == origin.activeTabId })
+            {
+                groups[g].activeTabId = origin.activeTabId
+            }
+        }
+        if move.createsItsGroup, groups.first(where: { $0.id == move.destinationId })?.tabs.isEmpty == true {
+            delete(group: move.destinationId)
+        }
+    }
+
     /// Une ḥuqqah n'a qu'une carte par groupe : relue entre-temps, la sienne
     /// est déjà là, sous un autre identifiant.
     private func holds(_ tab: ReadingTab, inGroupAt g: Int) -> Bool {

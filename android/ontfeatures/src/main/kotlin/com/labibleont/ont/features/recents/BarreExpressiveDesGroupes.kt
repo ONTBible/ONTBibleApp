@@ -79,11 +79,14 @@ internal fun BarreExpressiveDesGroupes(
     gererLesGroupes: () -> Unit,
     enSelection: Boolean,
     menuDeLaCapsule: @Composable (ouvert: Boolean, fermer: () -> Unit) -> Unit,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalReadingTheme.current
     var listeOuverte by remember { mutableStateOf(false) }
     var menuOuvert by remember { mutableStateOf(false) }
+    // Le même menu, sorti de la pastille par un appui long.
+    var menuFromName by remember { mutableStateOf(false) }
     val groupes = model.tabs.groups
     val courant = model.current
 
@@ -110,22 +113,25 @@ internal fun BarreExpressiveDesGroupes(
                 }
             }
             Box {
-                TextButton(onClick = { listeOuverte = true }, enabled = !enSelection) {
-                    GroupNameFollowingPages(groupes, courant.id, position, pull, attraction)
-                    Spacer(Modifier.width(2.dp))
-                    // La flèche laisse la place au « + » qui arrive.
-                    Icon(
-                        Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier.graphicsLayer { alpha = (1f - 3f * pull()).coerceIn(0f, 1f) },
-                    )
+                LivingPill(reducedMotion, enabled = !enSelection, onHold = { menuFromName = true }) {
+                    TextButton(onClick = { listeOuverte = true }, enabled = !enSelection) {
+                        GroupNameFollowingPages(groupes, courant.id, position, pull, attraction)
+                        Spacer(Modifier.width(2.dp))
+                        // La flèche laisse la place au « + » qui arrive.
+                        Icon(
+                            Icons.Filled.ArrowDropDown,
+                            contentDescription = null,
+                            modifier = Modifier.graphicsLayer { alpha = (1f - 3f * pull()).coerceIn(0f, 1f) },
+                        )
+                    }
                 }
+                menuDeLaCapsule(menuFromName) { menuFromName = false }
                 DropdownMenu(expanded = listeOuverte, onDismissRequest = { listeOuverte = false }) {
                     groupes.forEach { g ->
                         DropdownMenuItem(
                             text = { Text(titreDe(g), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingIcon = {
-                                if (g.id == courant.id) Icon(Icons.Filled.Check, contentDescription = null)
+                                if (g.id == courant.id) Icon(Icons.Filled.Check, contentDescription = null, tint = ONTColors.accent(theme))
                             },
                             onClick = {
                                 listeOuverte = false

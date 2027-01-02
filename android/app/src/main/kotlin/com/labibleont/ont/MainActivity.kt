@@ -1,5 +1,6 @@
 package com.labibleont.ont
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
@@ -117,7 +118,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedVisibility
 import com.labibleont.ont.features.recents.ArrivalCoverLayer
+import com.labibleont.ont.features.text.LocalPassages
+import com.labibleont.ont.features.text.PassageActions
 import com.labibleont.ont.features.you.openIn
+import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.reader.urlIn
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
@@ -939,7 +943,12 @@ public class MainActivity : ComponentActivity() {
             ) {}
 
             ONTTheme(theme = preferences.theme) {
-            CompositionLocalProvider(LocalHebreuDInterface provides preferences.interfaceHebrewFont) {
+            // Rempli par la racine, lu par les fiches.
+            val passages = remember { mutableStateOf<PassageActions?>(null) }
+            CompositionLocalProvider(
+                LocalHebreuDInterface provides preferences.interfaceHebrewFont,
+                LocalPassages provides passages,
+            ) {
               CompositionLocalProvider(LocalBookNaming provides preferences.bookNaming) {
                 val askForNotifications = {
                     if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
@@ -2549,6 +2558,38 @@ private fun Racine(
 
     // ## La feuille du verset d'origine
     //
+    // Un passage d'une fiche s'ouvre comme un renvoi : il referme les fiches et
+    // s'empile sur la lecture en cours (iOS #1333).
+    val passages = LocalPassages.current
+    val openPassage: (Occurrence) -> Unit = { passage ->
+        terme = null
+        shem = null
+        sourceWord = null
+        sourceDemandee = null
+        val depart = lecture.chapitre
+        if (ecran == Ecran.Lecture && depart != null && depart.id != passage.chapterId) {
+            retoursDeRenvoi.add(
+                RetourDeLecture(
+                    livreId = depart.bookId,
+                    uniteId = depart.id,
+                    versets = lecture.selection,
+                    rang = etatDeLecture.firstVisibleItemIndex,
+                    decalage = etatDeLecture.firstVisibleItemScrollOffset,
+                ),
+            )
+        }
+        onglet = Onglet.BIBLE
+        ecran = Ecran.Lecture
+        lecture.ouvrir(passage.bookId, passage.chapterId)
+        versetVise = passage.verse
+        restoredPlace = null
+        focusVise = passage.verse != null
+    }
+    SideEffect {
+        (passages as MutableState<PassageActions?>).value =
+            PassageActions(openPassage, recherche::book, preferences.french)
+    }
+
     // Composée **avant** les feuilles de fiche : une fiche ouverte depuis un mot
     // de l'hébreu se pose par-dessus, et la refermer rend le verset.
     sourceDemandee?.let { demande ->

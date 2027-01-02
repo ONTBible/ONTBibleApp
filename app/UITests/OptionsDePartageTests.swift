@@ -9,11 +9,9 @@ import XCTest
 final class OptionsDePartageTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication.ont()
-        app.launch()
-        Thread.sleep(forTimeInterval: 7)
+        app = try XCUIApplication.ontAccount()
     }
 
     /// L'aperçu affiché, relevé parmi les textes de l'écran.
@@ -24,10 +22,7 @@ final class OptionsDePartageTests: XCTestCase {
     }
 
     func testLApercuSuitLesBascules() {
-        app.buttons["Vous"].tap()
-        Thread.sleep(forTimeInterval: 1.5)
-
-        let entree = app.staticTexts["Options de partage"]
+        let entree = app.accountRow("Options de partage")
         XCTAssertTrue(entree.waitForExistence(timeout: 5), "l'entrée est introuvable")
         entree.tap()
         Thread.sleep(forTimeInterval: 1.5)

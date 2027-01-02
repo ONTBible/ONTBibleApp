@@ -353,8 +353,13 @@ public final class ReadingModel {
         return verses.contains { highlights.highlight(chapterId: chapter.id, verse: $0) != nil }
     }
 
-    public func setNote(_ text: String, verse: Int, in chapter: Chapter) {
+    /// Rend ce qui a changé, pour le dire et pour le défaire — `nil` si la note
+    /// est restée la même.
+    @discardableResult
+    public func setNote(_ text: String, verse: Int, in chapter: Chapter) -> HighlightChange? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = highlightsByVerse([verse], in: chapter)
+        guard trimmed != before[verse]?.note ?? "" else { return nil }
 
         if var existing = highlights.highlight(chapterId: chapter.id, verse: verse) {
             existing.note = trimmed.isEmpty ? nil : trimmed
@@ -371,6 +376,8 @@ public final class ReadingModel {
             highlights.save(new)
         }
         revision += 1
+        return HighlightChange(
+            chapter: chapter, before: before, after: highlightsByVerse([verse], in: chapter))
     }
 
     public func remove(_ highlight: Highlight) {

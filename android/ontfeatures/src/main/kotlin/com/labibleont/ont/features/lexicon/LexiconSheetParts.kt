@@ -29,10 +29,13 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalPassages
+import com.labibleont.ont.features.text.PassageRow
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.onePerVerse
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.text.UnbrokenTranscription
 
@@ -179,7 +182,8 @@ internal fun LexiconOccurrencesSection(
     onBodyOnlyChange: (Boolean) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
-    val shown = if (bodyOnly) occurrences.filter { it.level == OccurrenceLevel.BODY } else occurrences
+    val passages = LocalPassages.current.value
+    val shown = (if (bodyOnly) occurrences.filter { it.level == OccurrenceLevel.BODY } else occurrences).onePerVerse()
     val inTheText = stringResource(R.string.in_the_text)
     val all = stringResource(R.string.lexique_tout)
 
@@ -197,15 +201,18 @@ internal fun LexiconOccurrencesSection(
         return
     }
     for (occurrence in shown.take(SHOWN_AT_MOST)) {
-        Column(modifier = Modifier.padding(bottom = 10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(referenceOf(occurrence), fontSize = 12.sp, color = ONTColors.accent(theme))
-                if (occurrence.level == OccurrenceLevel.GLOSS) {
-                    Text(stringResource(R.string.gloss_badge), fontSize = 11.sp, color = ONTColors.inkSoft(theme).copy(alpha = 0.7f))
-                }
-            }
-            Text(occurrence.snippet, fontSize = 14.sp, color = ONTColors.ink(theme))
-        }
+        PassageRow(
+            book = passages?.bookOf?.invoke(occurrence.bookId),
+            bookId = occurrence.bookId,
+            chapterId = occurrence.chapterId,
+            verse = occurrence.verse,
+            isGloss = occurrence.level == OccurrenceLevel.GLOSS,
+            excerpt = occurrence.snippet,
+            match = occurrence.form,
+            receivedFrench = passages?.receivedFrench == true,
+            horizontalPadding = 0.dp,
+            onClick = passages?.let { { it.open(occurrence) } },
+        )
     }
     val rest = shown.size - SHOWN_AT_MOST
     if (rest > 0) {
@@ -218,8 +225,12 @@ internal fun LexiconOccurrencesSection(
  * porte un verset. Les passages arrivent dans l'ordre du texte, triés par le
  * pipeline — on ne re-trie pas ici.
  */
-internal fun firstUseOf(occurrences: List<Occurrence>): String? =
-    occurrences.firstOrNull { it.level == OccurrenceLevel.BODY && it.verse != null }?.let(::referenceOf)
+internal fun firstUseOf(occurrences: List<Occurrence>, bookName: (String) -> String? = { null }): String? {
+    val first = occurrences.firstOrNull { it.level == OccurrenceLevel.BODY && it.verse != null } ?: return null
+    val reference = referenceOf(first)
+    // Le nom du livre, jamais son identifiant (iOS #1333).
+    return bookName(first.bookId)?.let { reference.replaceFirst(first.bookId, it) } ?: reference
+}
 
 /** `bereshit-1` → « bereshit 1 : 3 », `…-0-intro` → « … — intro » (iOS `reference`). */
 internal fun referenceOf(occurrence: Occurrence): String {

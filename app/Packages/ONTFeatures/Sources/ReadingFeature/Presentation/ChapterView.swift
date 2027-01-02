@@ -1545,6 +1545,7 @@ private struct VerseActionBar: View {
                 }
                 .buttonStyle(.ontPresse)
                 .accessibilityLabel("Désélectionner")
+                .accessibilityIdentifier("deselect-verses")
             }
         }
     }
@@ -1673,7 +1674,7 @@ private struct VerseActionBar: View {
                 // que le destinataire peut citer le texte sans traîner
                 // l'adresse.
                 ONTPressePapier.poser(texteACopier)
-                messages?.show(BriefMessage(String(localized: "Copié"), systemImage: "doc.on.doc"))
+                messages?.show(.copied)
                 selection.removeAll()
             }
             .frame(maxWidth: .infinity)
@@ -2570,6 +2571,7 @@ private struct FooterView: View {
 
 private struct NoteEditor: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.ontTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -2605,7 +2607,7 @@ private struct NoteEditor: View {
                     Button("Annuler") { fermerLaNote() }
                         .keyboardShortcut(.cancelAction)
                     Button("Enregistrer") {
-                        model.setNote(text, verse: verse, in: chapter)
+                        saveNote()
                         fermerLaNote()
                     }
                     .keyboardShortcut(.defaultAction)
@@ -2642,7 +2644,7 @@ private struct NoteEditor: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Enregistrer") {
-                            model.setNote(text, verse: verse, in: chapter)
+                            saveNote()
                             dismiss()
                         }
                     }
@@ -2657,6 +2659,11 @@ private struct NoteEditor: View {
                 .ontScreen()
             }
         #endif
+    }
+
+    private func saveNote() {
+        guard let change = model.setNote(text, verse: verse, in: chapter) else { return }
+        messages?.show(.note(change) { [model] in model.undo(change) })
     }
 
     #if os(macOS)

@@ -1662,3 +1662,31 @@ le retour en haut ne joue que si le tri change ou si une carte passe en tête.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS (#1323), affichage seulement.
+
+## 2 janvier 2027 — Android : la pastille des groupes répond au doigt (#1328) *(local)*
+
+Gonflement dès le contact, lueur dorée, étirement, vibrations à 0,12 s puis au
+menu à 0,5 s ; icônes du menu en or. Animations réduites : la lueur seule.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1329), affichage et gestes seulement. La loupe de verre n'a
+pas d'équivalent sur Android : une pastille teintée en tient lieu.
+
+## 2 janvier 2027 — Android : le cadre doré suit la carte de la lecture en cours (#1334) *(local)*
+
+Au repos, la carte porte elle-même son liseré : il la suit sous l'appui long, le
+balayage et le déplacement. La page ne le dessine que d'une carte à l'autre.
+
+### Pourquoi cette entrée est locale
+
+Même défaut qu'iOS, corrigé à l'affichage.
+
+## 2 janvier 2027 — Android : les passages d'une fiche se lisent et s'ouvrent (#1333) *(local)*
+
+La même ligne que dans la recherche ; toucher un passage referme les fiches et
+ouvre le verset ; un verset ne paraît qu'une fois par niveau.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS (#1335), affichage et navigation seulement.
