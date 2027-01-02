@@ -65,15 +65,20 @@ public final class RecentsModel {
     /// groupe… ». On reste où l'on était : les onglets partent, pas le lecteur.
     /// `andOpen` : on suit les onglets dans leur groupe neuf — « Nouveau groupe
     /// avec les onglets ouverts » de Safari.
-    public func addGroup(named name: String, moving tabIds: Set<UUID>, andOpen: Bool = false) {
+    @discardableResult
+    public func addGroup(named name: String, moving tabIds: Set<UUID>, andOpen: Bool = false) -> ReadingTabsMove? {
+        let before = tabs
+        var destination: UUID?
         change { tabs in
             let from = tabs.currentGroupId
             guard let created = tabs.addGroup(named: name) else { return }
+            destination = created
             guard !tabIds.isEmpty else { return }
             tabs.select(group: from)
             tabs.move(tabIds, toGroup: created)
             if andOpen { tabs.select(group: created) }
         }
+        return destination.flatMap { ReadingTabsMove(before: before, after: tabs, toGroup: $0) }
     }
     public func select(group groupId: UUID) { change { $0.select(group: groupId) } }
     @discardableResult
@@ -93,9 +98,13 @@ public final class RecentsModel {
     public func setPinned(_ tabId: UUID, _ isPinned: Bool) { change { $0.setPinned(tabId, isPinned) } }
     public func duplicate(_ tabId: UUID) { change { $0.duplicate(tabId) } }
     public func move(_ tabId: UUID, to destination: Int) { change { $0.move(tabId, to: destination) } }
-    public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
+    @discardableResult
+    public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) -> ReadingTabsMove? {
+        let before = tabs
         change { $0.move(tabIds, toGroup: groupId) }
+        return ReadingTabsMove(before: before, after: tabs, toGroup: groupId)
     }
+    public func undo(_ move: ReadingTabsMove) { change { $0.undo(move) } }
     public func arrange(by order: ReadingTabOrder) {
         change { $0.arrange(by: order, bookRank: bookRank) }
     }

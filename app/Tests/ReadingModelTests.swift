@@ -187,6 +187,17 @@ struct ReadingModelTests {
         #expect(model.highlight(chapterId: "bereshit-18", verse: 19)?.note == nil)
     }
 
+    @Test("une note vidée revient par « Annuler », et la réécrire à l'identique ne dit rien")
+    func anErasedNoteComesBack() throws {
+        let (model, _, _) = makeModel()
+        model.setNote("un mot", verse: 19, in: chapter)
+        #expect(model.setNote("un mot ", verse: 19, in: chapter) == nil)
+        let erased = try #require(model.setNote("", verse: 19, in: chapter))
+        #expect(!erased.leavesANote)
+        model.undo(erased)
+        #expect(model.highlight(chapterId: chapter.id, verse: 19)?.note == "un mot")
+    }
+
     // MARK: - Sélection de versets
 
     @Test("une couleur s'applique à toute la sélection")

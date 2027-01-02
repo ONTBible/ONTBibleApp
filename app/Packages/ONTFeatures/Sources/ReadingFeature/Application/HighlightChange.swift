@@ -18,4 +18,6 @@ public struct HighlightChange: Sendable {
     var verses: Set<Int> { Set(before.keys).union(after.keys) }
 
     public var isRemoval: Bool { after.count < before.count }
+
+    var leavesANote: Bool { after.values.contains { $0.note != nil } }
 }
