@@ -43,6 +43,7 @@ import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.LocalBookNaming
+import com.labibleont.ont.features.text.PassageRow
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
@@ -192,106 +193,19 @@ private fun LigneDeResultat(
 ) {
     val theme = LocalReadingTheme.current
 
-    val livre = livreDe(hit.record.bookId)
     val verset = versetDe(hit)
-    // L'adresse dans le livre — « 9 : 7 », ou l'unité seule.
-    val unite = hit.record.chapterId.removePrefix("${hit.record.bookId}-")
-    val adresse = verset?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOuvrir(hit.record.b, hit.record.c, verset) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        // **Le livre comme dans la Bible** (iOS #608) : ses deux noms, en
-        // étiquette ; puis l'adresse dorée, et la pastille « glose ». Le nom
-        // ONT seul ne disait pas de quel livre on parlait.
-        val apres: @Composable RowScope.() -> Unit = {
-            // Dans la typo et la graisse du nom : « Bereshit 4:25 » se lit d'un
-            // seul trait (iOS #690).
-            Text(
-                adresse,
-                fontFamily = ONTFonts.names,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
-                color = ONTColors.accent(theme),
-                maxLines = 1,
-                softWrap = false,
-            )
-            // Comme iOS : seule une glose porte une étiquette.
-            if (hit.level != OccurrenceLevel.BODY) {
-                Text(
-                    stringResource(R.string.gloss_badge),
-                    fontSize = 11.sp,
-                    color = ONTColors.inkSoft(theme),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        if (livre != null) {
-            ONTBookName(
-                ont = livre.ontName(LocalBookNaming.current),
-                french = livre.french,
-                gloss = livre.glose,
-                receivedFrench = francaisRecu,
-                style = ONTBookNameStyle.LABEL,
-                accessory = apres,
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(hit.record.bookId, color = ONTColors.ink(theme))
-                apres()
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            surligne(hit.snippet, requete, theme),
-            fontSize = 15.sp,
-            color = ONTColors.ink(theme),
-            maxLines = 3,
-        )
-    }
+    PassageRow(
+        book = livreDe(hit.record.bookId),
+        bookId = hit.record.bookId,
+        chapterId = hit.record.chapterId,
+        verse = verset,
+        isGloss = hit.level != OccurrenceLevel.BODY,
+        excerpt = hit.snippet,
+        match = requete,
+        receivedFrench = francaisRecu,
+        onClick = { onOuvrir(hit.record.b, hit.record.c, verset) },
+    )
     HorizontalDivider(color = ONTColors.separator(theme))
-}
-
-/**
- * Le terme trouvé, marqué dans l'extrait.
- *
- * ## L'or voilé sur fond clair, l'encre dorée sur la nuit
- *
- * À 45 % sur un fond clair, l'or surligne. Sur la nuit il devient un aplat
- * lumineux sous une encre claire — c'est-à-dire un trou blanc. Sur fond sombre
- * on marque donc **par l'encre**, l'accent doré sur le texte lui-même, plutôt
- * que par un fond.
- *
- * La recherche ignore casse et diacritiques ; le marquage doit faire de même,
- * sans quoi « chesed » trouvé ne serait pas « Chesed » marqué.
- */
-private fun surligne(extrait: String, requete: String, theme: ReadingTheme): AnnotatedString {
-    val aiguille = requete.trim()
-    if (aiguille.length < 2) return AnnotatedString(extrait)
-
-    // La plage se lit dans le texte d'origine, repli compris (iOS #677) :
-    // « malakhi » surligne *Malʾakhi*, ʾ et accents retirés seulement pour
-    // comparer.
-    val plage = SearchEngine.rangeOfMatch(aiguille, extrait) ?: return AnnotatedString(extrait)
-
-    return buildAnnotatedString {
-        append(extrait.substring(0, plage.first))
-        withStyle(
-            if (theme.isDark) {
-                SpanStyle(color = ONTColors.accent(theme), fontWeight = FontWeight.Bold)
-            } else {
-                SpanStyle(
-                    background = ONTColors.gold.copy(alpha = 0.45f),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-        ) { append(extrait.substring(plage.first, plage.last + 1)) }
-        append(extrait.substring(plage.last + 1))
-    }
 }
 
 /**

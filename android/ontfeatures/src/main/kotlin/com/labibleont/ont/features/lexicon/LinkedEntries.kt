@@ -3,6 +3,7 @@ package com.labibleont.ont.features.lexicon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +14,8 @@ import com.labibleont.ont.designsystem.text.EntryLinks
 import com.labibleont.ont.designsystem.text.LocalEntryLinks
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.features.text.LocalPassages
+import com.labibleont.ont.features.text.PassageActions
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.reader.ReadingPreferences
@@ -52,23 +55,41 @@ public fun LinkedEntries(
     }
     CompositionLocalProvider(LocalEntryLinks provides links) { content() }
 
+    // Un passage ouvert depuis une fiche empilée referme d'abord la pile (iOS).
+    val above = LocalPassages.current
+    val fromStack = remember(above) {
+        derivedStateOf {
+            above.value?.let { actions ->
+                PassageActions(
+                    open = { occurrence -> term = null; shem = null; actions.open(occurrence) },
+                    bookOf = actions.bookOf,
+                    receivedFrench = actions.receivedFrench,
+                )
+            }
+        }
+    }
+
     term?.let { lemma ->
         ONTModalSheet(onDismissRequest = { term = null }, containerColor = ONTColors.surface(theme)) {
-            LinkedEntries(model, shemot, preferences) {
-                TermSheet(lemme = lemma, model = model, reglages = preferences)
+            CompositionLocalProvider(LocalPassages provides fromStack) {
+                LinkedEntries(model, shemot, preferences) {
+                    TermSheet(lemme = lemma, model = model, reglages = preferences)
+                }
             }
         }
     }
     shem?.let { lemma ->
         shemot.fiche(lemma)?.let { entry ->
             ONTModalSheet(onDismissRequest = { shem = null }, containerColor = ONTColors.surface(theme)) {
-                LinkedEntries(model, shemot, preferences) {
-                    ShemSheet(
-                        entree = entry,
-                        occurrences = remember(lemma) { shemot.occurrences(lemma) },
-                        reglages = preferences,
-                        lireLeCorps = shemot::definition,
-                    )
+                CompositionLocalProvider(LocalPassages provides fromStack) {
+                    LinkedEntries(model, shemot, preferences) {
+                        ShemSheet(
+                            entree = entry,
+                            occurrences = remember(lemma) { shemot.occurrences(lemma) },
+                            reglages = preferences,
+                            lireLeCorps = shemot::definition,
+                        )
+                    }
                 }
             }
         }
